@@ -16,7 +16,7 @@ FAKE_PDF = (b"%PDF-1.7 fake", 2)
 
 @pytest.fixture(autouse=True)
 def fast_pdf(monkeypatch):
-    monkeypatch.setattr("app.main.build_pdf", lambda resume: FAKE_PDF)
+    monkeypatch.setattr("app.main.build_pdf", lambda resume, *a: FAKE_PDF)
     monkeypatch.setattr("app.main.build_cover_pdf", lambda *a, **k: (b"%PDF-1.7 letter", 1))
 
 
@@ -64,7 +64,7 @@ def test_preview_without_chrome_returns_503(authed, settings, monkeypatch):
     post(authed, "/me", PROFILE_FORM, page="/me")
     loc = post(authed, "/jobs/1/tailor-local", page="/jobs/1").headers["location"]
 
-    def broken(resume):
+    def broken(resume, *a):
         raise pdfgen.PdfError("PDF export needs Google Chrome or Chromium")
     monkeypatch.setattr("app.main.build_pdf", broken)
     r = authed.get(loc + "/preview.pdf")

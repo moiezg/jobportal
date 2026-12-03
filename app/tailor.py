@@ -564,9 +564,13 @@ def verify_against_master(master: str, resume: dict) -> list[str]:
             if tok.lower() not in master_l:
                 warn(f"Term '{tok}' does not appear in your master resume")
 
+    from .synonyms import split_label
     for group in resume.get("skills") or []:
         for item in group.get("items") or []:
             item = str(item).strip()
+            pair = split_label(item)                 # "Caching (Redis)": fine when Redis is yours
+            if pair and pair[1].lower() in master_l:
+                continue
             if item and item.lower() not in master_l:
                 warn(f"Skill '{item}' does not appear in your master resume")
     return warnings

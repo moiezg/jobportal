@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from .scoring import skills_in
+from .synonyms import evidence, generic_terms_in, labelled, literal
 
 _REQ_LINE = re.compile(r"\b(must|required|requirements?|you have|you'll have|you will have|experience (with|in)|"
                        r"proficien\w*|knowledge of|familiar\w* with|hands-on|expertise|qualifications?)\b", re.I)
@@ -30,7 +31,9 @@ _VARIANTS = {"backend": {"back-end", "back end", "backend"}, "frontend": {"front
              "fullstack": {"full-stack", "full stack", "fullstack"}, "sde": {"sde", "software engineer", "software"}}
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 _PHONE = re.compile(r"\+?\d[\d\s().-]{8,}\d")
-STUFF_LIMIT = 8                      # a keyword repeated more often than this reads as stuffing
+STUFF_LIMIT = 8
+from .synonyms import GENERIC as _GENERIC  # noqa: E402
+GENERIC_SET = set(_GENERIC)                      # a keyword repeated more often than this reads as stuffing
 
 
 def flatten(resume: dict) -> str:
@@ -129,7 +132,23 @@ def ats_check(resume: dict, job_title: str, job_text: str, profile_text: str = "
     penalty = min(15, 5 * len(stuffed))
     score = max(0, min(100, sum(parts.values()) - penalty))
 
-    fixes = [f"Add '{k}': it's in your profile but not in this resume" for k in not_shown[:6]]
+    # generic capabilities ("caching") evidenced by a tool you name ("Redis"): searches use the posting's word
+    lower = {k.lower() for k in keys}
+    generic_fixes = []
+    for g in generic_terms_in(f"{job_title}\n{job_text or ''}"[:12000]):
+        if g.lower() in lower or g == "Payments":
+            continue
+        if literal(g, text):
+            present.append(g)
+        elif evidence(g, text) or (profile_text and evidence(g, profile_text)):
+            not_shown.append(g)
+            tool = (evidence(g, text) or evidence(g, profile_text))[0]
+            generic_fixes.append(f"Use the posting's word: write '{labelled(g, tool)}' in your skills")
+        else:
+            missing.append(g)
+
+    fixes = [f"Add '{k}': it's in your profile but not in this resume" for k in not_shown[:6] if k not in GENERIC_SET]
+    fixes += generic_fixes[:4]
     missing_tw = [w for w in tw if w not in found_tw]
     if missing_tw:
         fixes.append(f"Use the posting's title wording ('{job_title}') in your headline, if it describes you truthfully")

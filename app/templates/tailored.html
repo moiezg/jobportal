@@ -5,8 +5,8 @@
 <p><a href="/groups">&larr; Bulk apply</a></p>
 <div class="row between">
   <h1>One resume for {{ group.size }} jobs: {{ group.name }}</h1>
-  <div class="row"><a class="btn" href="/groups/resume/{{ t.id }}/download.pdf" title="Designed two-column version: best for emailing a person">Download PDF</a>
-    <a class="btn ghost" href="/groups/resume/{{ t.id }}/download.pdf?ats=1" title="One column in strict reading order: best for uploading to job portals">PDF for job portals (ATS-safe)</a>
+  <div class="row"><a class="btn" href="/groups/resume/{{ t.id }}/download.pdf" title="One column in strict reading order: what applicant tracking systems parse reliably. Use this for every upload.">Download PDF (ATS-safe)</a>
+    <a class="btn ghost" href="/groups/resume/{{ t.id }}/download.pdf?ats=0" title="Two-column designed version: send this when a person reads it directly (email, referral)">Designed version (for emailing people)</a>
     <a class="btn ghost" href="/groups/resume/{{ t.id }}/download.docx">DOCX</a></div>
 </div>
 <section class="card">
@@ -18,17 +18,19 @@
 <p><a href="/jobs/{{ t.jid }}">&larr; {{ t.job_title }} at {{ t.job_company }}</a></p>
 <div class="row between">
   <h1>Tailored resume</h1>
-  <div class="row"><a class="btn" href="/tailored/{{ t.id }}/download.pdf" title="Designed two-column version: best for emailing a person">Download PDF</a>
-    <a class="btn ghost" href="/tailored/{{ t.id }}/download.pdf?ats=1" title="One column in strict reading order: best for uploading to job portals">PDF for job portals (ATS-safe)</a>
+  <div class="row"><a class="btn" href="/tailored/{{ t.id }}/download.pdf" title="One column in strict reading order: what applicant tracking systems parse reliably. Use this for every upload.">Download PDF (ATS-safe)</a>
+    <a class="btn ghost" href="/tailored/{{ t.id }}/download.pdf?ats=0" title="Two-column designed version: send this when a person reads it directly (email, referral)">Designed version (for emailing people)</a>
     <a class="btn ghost" href="/tailored/{{ t.id }}/download.docx">DOCX</a></div>
 </div>
 {% endif %}
 
-{% set preview_url = ('/groups/resume/' if group else '/tailored/') ~ t.id ~ '/preview.pdf' %}
+{% set designed = request.query_params.get('design') == '1' %}
+{% set preview_url = ('/groups/resume/' if group else '/tailored/') ~ t.id ~ '/preview.pdf' ~ ('?ats=0' if designed else '') %}
 <section class="card">
   <div class="row between">
-    <h2>Preview: exactly what the PDF looks like</h2>
-    <a class="small" href="{{ preview_url }}" target="_blank" rel="noopener">Open the PDF in a new tab</a>
+    <h2>Preview: {% if designed %}designed version (for people){% else %}ATS-safe version (for job portals){% endif %}</h2>
+    <span class="small">{% if designed %}<a href="?">Show the ATS-safe version</a>{% else %}<a href="?design=1">Show the designed version</a>{% endif %}
+      &middot; <a href="{{ preview_url }}" target="_blank" rel="noopener">Open in a new tab</a></span>
   </div>
   <iframe class="pdf-frame" src="{{ preview_url }}" title="Resume PDF preview">
     <p>Your browser can't show the PDF here. <a href="{{ preview_url }}" target="_blank" rel="noopener">Open the PDF</a>.</p>

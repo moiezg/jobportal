@@ -50,19 +50,7 @@
   {% endif %}
 </div>
 
-{% if not setup_done %}
-<section class="card">
-  <h2>Get set up</h2>
-  <div class="steps">
-    {% for title, hint, done, href in steps %}
-    <a class="step {% if done %}done{% endif %}" href="{{ href }}">
-      <span class="dot">{% if done %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>
-      <span><b>{{ title }}</b><span>{{ hint }}</span></span>
-    </a>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
+
 
 <div class="section-head">
   <h2>Top job matches</h2>
@@ -84,4 +72,17 @@
 {{ job_rows(more, csrf_token, labels, has_resume, has_key) }}
 {% endif %}
 
+{% if not setup_done %}
+<section class="card">
+  <h2>Get set up</h2>
+  <div class="steps">
+    {% for title, hint, done, href in steps %}
+    <a class="step {% if done %}done{% endif %}" href="{{ href }}">
+      <span class="dot">{% if done %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>
+      <span><b>{{ title }}</b><span>{{ hint }}</span></span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}

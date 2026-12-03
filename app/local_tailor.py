@@ -18,6 +18,7 @@ import re
 
 from .ats_score import flatten, posting_keywords
 from .scoring import DOMAINS, skills_in
+from .synonyms import evidence, generic_terms_in, labelled, literal, maps_to
 
 _STOP = set("""about above after again against also among and any are because been before being below between
 both but can could does doing down during each few for from further had has have having here how into its
@@ -47,11 +48,13 @@ class JobLens:
         self.domains = {d for d, rx in DOMAINS.items() if re.search(rx, text, re.I)}
         self.terms = _terms(text)
         self.keywords = posting_keywords(title, description)
+        self.generics = generic_terms_in(text)     # "event streaming", "caching"... the tools you name count too
 
     def score(self, text: str) -> float:
         own = set(skills_in(text))
         s = sum(3.0 if k in self.title_skills else 2.0 for k in own if k in self.skills)
         s += sum(1.5 for d, rx in DOMAINS.items() if d in self.domains and re.search(rx, text, re.I))
+        s += 1.5 * sum(1 for g in self.generics if evidence(g, text) or literal(g, text))
         s += 0.15 * min(len(_terms(text) & self.terms), 10)
         if re.search(r"\d", text):
             s += 0.5                                   # measurable results read better
@@ -151,6 +154,7 @@ def tailor_local(profile: dict, job_title: str, job_text: str, countries: list[s
                                                                -sum(lens.score(x) for x in g["items"])))
     if r.get("skills"):
         changes.append("Put the skill groups and skills this job asks for first")
+        changes += _label_generics(r, lens)
 
     new_headline = headline_for(r.get("headline", ""), countries or [], facts, profile_text)
     if new_headline != r.get("headline", ""):
@@ -160,6 +164,31 @@ def tailor_local(profile: dict, job_title: str, job_text: str, countries: list[s
     have = mine | set(skills_in(profile_text))
     gaps = [f"{k} is asked for in the posting" for k in lens.skills if k not in have][:8]
     return r, changes, gaps
+
+
+NO_LABEL = {"Payments"}           # a domain, not something to write on a skills line
+MAX_LABELS = 3
+
+
+def _label_generics(r: dict, lens: JobLens) -> list[str]:
+    """Posting asks for 'caching', you list Redis: rewrite that skill as 'Caching (Redis)' so a search for the
+    posting's word finds it. Only ever around a skill you already list; never the bare generic term."""
+    notes, done = [], 0
+    for g in lens.generics:
+        if g in NO_LABEL or done >= MAX_LABELS or literal(g, flatten(r)):
+            continue
+        for group in r.get("skills") or []:
+            items = group.get("items") or []
+            hit = next((k for k, it in enumerate(items) if "(" not in it
+                        and any(maps_to(g, name) for name in skills_in(it))), None)
+            if hit is None:
+                continue
+            item = items.pop(hit)
+            items.insert(0, labelled(g, item))
+            notes.append(f"Wrote '{labelled(g, item)}' in your skills: the posting asks for {g.lower()}")
+            done += 1
+            break
+    return notes
 
 
 def _has(keyword: str, text: str) -> bool:

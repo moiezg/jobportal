@@ -31,9 +31,10 @@
   main h2:first-child, aside h2:first-child { margin-top: 1mm; }
   aside h2 { color: var(--teal-light); border-bottom-color: var(--side-rule); }
   p { margin: 0 0 1.5mm; }
-  .summary { text-align: justify; }
+  .summary { }   /* left-aligned for parsers */
   .job { margin-bottom: 2.6mm; }
-  .job-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4mm; break-after: avoid; }
+  /* dates sit on the same text line as title and company, so parsers keep them together */
+  .job-head { break-after: avoid; }
   .job-head b { font-size: 10pt; }
   .job-head .co { color: var(--teal); font-weight: 700; }
   .job-head .dates { color: var(--grey); font-size: 8.8pt; white-space: nowrap; }
@@ -65,8 +66,7 @@
     {% if r.experience %}<h2>Professional Experience</h2>
       {% for e in r.experience %}
       <div class="job">
-        <div class="job-head"><span><b>{{ e.title }}</b>{% if e.company %} <b class="co">| {{ e.company }}</b>{% endif %}</span>
-          {% if e.dates %}<span class="dates">{{ e.dates }}</span>{% endif %}</div>
+        <div class="job-head"><b>{{ e.title }}</b>{% if e.company %} <b class="co">| {{ e.company }}</b>{% endif %}{% if e.dates %} <span class="dates">| {{ e.dates }}</span>{% endif %}</div>
         {% if e.bullets %}<ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
       </div>
       {% endfor %}

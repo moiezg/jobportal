@@ -77,7 +77,7 @@ def test_dashboard_respects_threshold_and_section_order(authed, settings):
     seed(settings)
     page = authed.get("/").text
     assert LOW[1] not in page and HIGH[1] in page
-    assert page.index("Your applications") < page.index("Get set up") < page.index("Top job matches")
+    assert page.index("Your applications") < page.index("Top job matches") < page.index("Get set up")   # setup sits at the bottom
     authed.get("/jobs?min_match=0")
     assert LOW[1] in authed.get("/").text
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -29,6 +30,7 @@ from .local_cover import write_local_cover
 from . import candidate, groups, llm
 from .ats_score import ats_check
 from .llm import chain, not_configured
+from .bullet_tailor import tailor_bullets
 from .local_tailor import _clean as local_clean, fit_pages, headline_for, tailor_local
 from .models import Profile
 from .pipeline import Refresher, rematch_all
@@ -503,7 +505,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                       diffs=role_diffs(candidate.load_profile(conn), resume))
 
     def _pdf_response(request: Request, resume: dict, fname: str, back: str):
-        ats = request.query_params.get("ats") == "1"      # single-column variant for job portals
+        ats = request.query_params.get("ats") != "0"      # ATS-safe single column is the default; ?ats=0 = designed
         if ats:
             fname = fname.replace(".pdf", "_ATS.pdf")
         try:
@@ -526,17 +528,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                  "X-Frame-Preview": "1", "Cache-Control": "no-store"})
 
     @app.get("/tailored/{tid}/preview.pdf", dependencies=auth)
-    def tailored_preview(tid: int, conn=Depends(get_db)):
+    def tailored_preview(request: Request, tid: int, conn=Depends(get_db)):
         row = _load_tailored(conn, tid)
         resume = json.loads(row["resume_json"])
-        return _inline_pdf(lambda: build_pdf(resume),
+        template = "resume_pdf.html" if request.query_params.get("ats") == "0" else ATS_TEMPLATE
+        return _inline_pdf(lambda: build_pdf(resume, template),
                            safe_filename(resume.get("name", ""), row["job_company"], row["job_title"], ext="pdf"))
 
     @app.get("/groups/resume/{gid}/preview.pdf", dependencies=auth)
-    def group_resume_preview(gid: int, conn=Depends(get_db)):
+    def group_resume_preview(request: Request, gid: int, conn=Depends(get_db)):
         row, _ = _group_resume(conn, gid)
         resume = json.loads(row["resume_json"])
-        return _inline_pdf(lambda: build_pdf(resume),
+        template = "resume_pdf.html" if request.query_params.get("ats") == "0" else ATS_TEMPLATE
+        return _inline_pdf(lambda: build_pdf(resume, template),
                            safe_filename(resume.get("name", ""), row["group_name"].split(" · ")[0], ext="pdf"))
 
     @app.get("/cover/{cid}/preview.pdf", dependencies=auth)
@@ -725,9 +729,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 abroad and "This role is outside India: if the candidate facts state relocation readiness, "
                            "Anabin H+ or EU Blue Card (EU roles only), mention them in the headline using the "
                            "candidate's own wording.") if x)
-            result, failures = tailor_with_fallback(providers, app.state.llm_factory, http, master,
-                                                    job["title"], job["company"], job["description"],
-                                                    extra)
+            profile = candidate.load_profile(conn)
+            if _tailor_mode() == "bullets" and candidate.visible_experience(profile) \
+                    and any(p.name != "anthropic" for p in providers):
+                # small free models do best with small checked tasks: see app/bullet_tailor.py
+                prefs = candidate.load_prefs(conn)
+                style = "\n".join(x for x in (
+                    prefs.get("english") and f"Use {prefs['english']} English spelling.",
+                    instructions.strip() and "Candidate's note for this job (trusted; still never invent facts): "
+                    + instructions.strip()[:500]) if x)
+                result, failures = tailor_bullets(
+                    profile, providers, http, job["title"], job["description"] or "",
+                    [c for c in (job["countries"] or "").split(",") if c], prefs.get("facts", "") or "",
+                    candidate.profile_text(profile), style)
+            else:
+                result, failures = tailor_with_fallback(providers, app.state.llm_factory, http, master,
+                                                        job["title"], job["company"], job["description"],
+                                                        extra)
         except TailorError as exc:
             tid = _save_local_tailored(conn, job, [str(exc)])        # every provider failed: local engine
             if tid is not None:
@@ -749,7 +767,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result.resume, _, fit_notes = fit_pages(result.resume, _max_pages(conn), build_pdf)
             result.changes = list(result.changes) + fit_notes
         except PdfError:
-            pass
+            result.resume = local_clean(result.resume)     # drop the engine's internal scoring keys
         cur = conn.execute(
             "INSERT INTO tailored(job_id, created_at, resume_json, notes_json, model, input_tokens, "
             "output_tokens) VALUES(?,?,?,?,?,?,?)",
@@ -762,6 +780,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse(f"/tailored/{cur.lastrowid}", status_code=303)
 
     # ---- local tailoring engine (no AI, free) ------------------------------------------
+
+    def _tailor_mode() -> str:
+        """TAILOR_MODE=bullets (default: per-bullet tasks, best for free models) or whole (one big prompt)."""
+        mode = os.environ.get("TAILOR_MODE", "bullets").strip().lower()
+        return mode if mode in ("bullets", "whole") else "bullets"
 
     def _max_pages(conn) -> int:
         return 1 if candidate.load_prefs(conn).get("length") == "1" else 2

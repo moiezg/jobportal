@@ -31,7 +31,7 @@ FastAPI + Jinja2 (server-rendered), SQLite (WAL, one connection per request), si
 - UI (Tsenta-inspired, 2026-12-03): sidebar shell in base.html (signed-out pages use block `auth_content`), `_icons.html` (inline-SVG `icon()` macro + `job_card()` pastel card macro with match ring), dashboard at `/` (top 4 matches, applications table with status chips, setup checklist), jobs page as card grid with chip filters (`data-autosubmit` via static/app.js). CSP forbids inline styles: use classes/SVG attributes only (a test asserts no `style=`). Filters `ago`, `hue`; sidebar counts via `nav` in `render()`. Static links carry `?v={{ asset_v }}` (hash of static/ at startup) so browsers never use a stale stylesheet: restart the server after editing static files. SVGs carry width/height/fill attributes so they stay small if CSS fails.
 - app/scoring.py: match % = rules base (fit 60 / maybe 40 / no 15) + skill overlap between the posting and your profile/resume (`SKILLS` vocabulary; `_PROSE` spellings only count when capitalised).
 - app/templates/*.html, app/static/style.css.
-- tests/: conftest.py (FakeClient, MASTER, TAILORED fixtures), test_heuristics.py, test_sources.py, test_tailor_and_docs.py, test_app.py, test_llm_fallback.py (conftest strips real provider keys from env). **221 tests pass**: `python -m pytest`.
+- tests/: conftest.py (FakeClient, MASTER, TAILORED fixtures), test_heuristics.py, test_sources.py, test_tailor_and_docs.py, test_app.py, test_llm_fallback.py (conftest strips real provider keys from env). **231 tests pass**: `python -m pytest`.
 - Dockerfile (`uvicorn app.main:create_app --factory ... --proxy-headers`), fly.toml (example, never run), .env.example, README.md.
 
 ## Run locally
@@ -79,6 +79,10 @@ COOKIE_SECURE=0 uvicorn app.main:create_app --factory --port 8000
 3. Add real company boards (`greenhouse:slug` etc.) to the Profile.
 4. Try tailoring on one real job and review the anti-fabrication warnings.
 5. Only then deploy (Fly.io or similar) and test Dockerfile/fly.toml.
+
+- Per-bullet AI tailoring (`app/bullet_tailor.py`, default `TAILOR_MODE=bullets`; Anthropic-only chains use the whole-resume prompt): selection is deterministic (`tailor_local`), then one small JSON task per kept bullet in the 4 most recent roles plus the summary, spread round-robin over free providers (4 threads, 45s per request, 85s budget, provider dropped after 4xx/429). Every rewrite is checked (verify_against_master on that role's material, no dropped numbers, <=2.2x length); one stricter retry, then the original is kept. Outcomes are in changes_made; requirements come from the ATS check. Not yet validated against a real free model (no key saved at handoff).
+- Synonyms (`app/synonyms.py`): generic posting terms map to concrete tools (caching -> Redis, event streaming -> Kafka ...); used by JobLens scoring, the ATS check ('have but not shown'), and the skills line as 'Caching (Redis)' (max 3, only when the tool is in the profile).
+- PDFs: 'Download PDF' and the preview default to the ATS-safe single-column template; `?ats=0` gives the designed two-column one (dates inline on the job line; no justified text anywhere).
 
 ## Working notes
 - Owner-specific context (career history, resume sources, preferences) lives in `CLAUDE.local.md`, which is gitignored. Never copy personal data into tracked files.
