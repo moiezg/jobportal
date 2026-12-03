@@ -35,6 +35,12 @@ sponsorship or relocation, but every rule is editable.
 
 ## Set up and run
 
+**Quickest:** `./start.sh` creates the venv, installs packages, creates `.env` (generated SECRET_KEY,
+local-only cookies), asks once for your login password, imports `../data/userdata-*.json` into a fresh
+database if present, runs the tests and starts the portal (opens the browser). Run it again any time to start;
+`--skip-tests` starts faster, `--no-run` only sets up. The manual steps below do the same thing.
+
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt

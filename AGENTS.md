@@ -4,7 +4,7 @@ Private job-search portal. Python 3.12, FastAPI + Jinja2 templates, SQLite. Read
 the whole repo (~150K tokens) will not fit in your context. `CLAUDE.md` has deeper notes if you need them.
 
 ## Commands
-- Setup: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt`
+- Setup + run in one go: `./start.sh` (`--skip-tests`, `--no-run`); manual: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt`
 - Tests (run after every change): `python -m pytest -q`  ·  one file: `python -m pytest -q tests/test_x.py`
 - Run: `set -a; source .env; set +a; COOKIE_SECURE=0 uvicorn app.main:create_app --factory --port 8000`
   (restart after editing templates or Python; templates don't auto-reload)
