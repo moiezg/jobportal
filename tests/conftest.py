@@ -108,3 +108,10 @@ TAILORED = {
     "changes_made": ["Moved payments experience first"],
     "gaps": ["Kubernetes is requested but not in the resume"],
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_scout_files(monkeypatch):
+    # never read a real free-ai-kit scout file (../free-ai-kit/scout/) during tests
+    monkeypatch.setenv("SCOUT_RESULTS", "off")
+    monkeypatch.setenv("SCOUT_CATALOG", "off")

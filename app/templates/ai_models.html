@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Discover free models - Job Portal{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Discover free models</h1>
+    <p class="muted">Free AI models listed in public catalogues (OpenRouter's model list, models.dev, LiteLLM's price
+      file), found without any key. Paid models are never listed here. <strong>Ready</strong> means you already have a
+      key for that provider; <strong>needs sign-up</strong> means a new account. One account per provider: extra
+      accounts to multiply free quotas break their terms. <a href="/ai">Back to AI providers</a></p>
+  </div>
+</div>
+
+<section class="card">
+  {% if origin == "kit" %}
+    <p class="small muted">From the free-ai-kit model scout ({{ cat.updated }}). Refresh it there with <code>kit-scout catalog</code>.</p>
+  {% elif origin == "portal" %}
+    <p class="small muted">Checked {{ cat.updated }}. Checks are limited to one every {{ min_hours }} hours.</p>
+  {% else %}
+    <p>No list yet.</p>
+  {% endif %}
+  {% if origin != "kit" %}
+  <form method="post" action="/ai/models/check" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn sm" type="submit">Check for new free models</button>
+  </form>
+  {% endif %}
+  {% if sources %}
+  <p class="small muted">Sources:
+    {% for name, s in sources %}{{ name }} {% if s.ok %}ok ({{ s.entries }} entries){% else %}failed ({{ s.error }}){% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if cat %}
+  <div class="chips">
+    <a class="chip {% if not show_all %}on{% endif %}" href="/ai/models">Free <span class="n">{{ free_count }}</span></a>
+    <a class="chip {% if show_all %}on{% endif %}" href="/ai/models?all=1">Also unverified $0 listings <span class="n">{{ unverified }}</span></a>
+    {% if new_count %}<span class="badge good">{{ new_count }} new</span>{% endif %}
+  </div>
+  {% if show_all %}<p class="small"><strong>Unverified:</strong> another catalogue lists these at $0, which often means
+    a subscription plan or missing data. Check the provider's pricing before signing up.</p>{% endif %}
+  {% endif %}
+</section>
+
+{% if items %}
+<div class="table">
+  <table>
+    <tr><th>Model</th><th>Provider</th><th class="hide-sm">Free because</th><th class="hide-sm">Limits</th>
+      <th class="hide-sm">Context</th><th class="hide-sm">Tools</th><th>Data</th><th></th></tr>
+    {% for r in items %}
+    <tr>
+      <td>{% if r.new %}<span class="badge good">NEW</span> {% endif %}<code>{{ r.model }}</code></td>
+      <td>{{ r.label }}{% if not r.portal %} <span class="badge">not in this portal</span>{% endif %}</td>
+      <td class="hide-sm">{% if r.free_basis == "listed at $0, unverified" %}<span class="badge warn">unverified $0</span>{% else %}{{ r.free_basis }}{% endif %}</td>
+      <td class="hide-sm small">{{ r.limits }}</td>
+      <td class="hide-sm">{{ r.context or "?" }}</td>
+      <td class="hide-sm">{% if r.tools %}yes{% elif r.tools is none %}?{% else %}no{% endif %}</td>
+      <td>{% if r.data_policy == "trains" %}<span class="badge warn" title="{{ r.policy_note }}">may train on prompts</span>
+        {% elif r.data_policy == "unknown" %}<span class="badge warn" title="{{ r.policy_note }}">policy unknown</span>
+        {% else %}<span class="badge good">{{ r.data_policy }}</span>{% endif %}</td>
+      <td class="right">
+        {% if r.status == "ready" %}
+        <form method="post" action="/ai/models/use" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="provider" value="{{ r.provider }}">
+          <input type="hidden" name="model" value="{{ r.model }}">
+          <button class="btn sm" type="submit">Use and test</button>
+        </form>
+        {% elif r.signup_url %}
+        <a class="btn ghost sm" href="{{ r.signup_url }}" target="_blank" rel="noopener noreferrer">Sign up</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% elif cat %}
+<div class="card empty">No free models in the list right now.</div>
+{% endif %}
+{% endblock %}

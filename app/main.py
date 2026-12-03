@@ -1106,6 +1106,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 flash(request, f"{label}: {res['detail']}", "error")
         return RedirectResponse("/ai", status_code=303)
 
+    from .model_discovery import add_routes as add_discovery_routes   # /ai/models: discover free models
+    add_discovery_routes(app, settings, render=render, flash=flash, auth=auth, guarded=guarded, get_db=get_db)
+
     @app.get("/profile", dependencies=auth)
     def profile_page(request: Request, conn=Depends(get_db)):
         uk = UKRegister(conn)

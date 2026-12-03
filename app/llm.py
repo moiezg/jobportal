@@ -3,14 +3,18 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import os
 import re
 import time
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import httpx
 
 from . import db
 from .config import Settings
+from .free_catalog import all_zero
 from .textutil import safe_url
 
 UI_SETTING = "ai_providers"   # {"chain": [...], "providers": {name: {"keys": <sealed>, "model", "base_url"}}}
@@ -225,7 +229,7 @@ _NOT_CHAT = re.compile(r"embed|whisper|tts|transcri|dall-?e|image|imagen|audio|r
                        r"guard|rerank|speech|ocr|veo|lyria|computer-use|davinci|babbage|aqa|learnlm|"
                        r"vision-preview|instruct$|-thinking-exp", re.I)
 _SMALL = re.compile(r"mini|nano|lite|small|tiny|haiku|flash-8b|(?<![\d.])[1-9](\.\d)?b\b", re.I)
-_cache: dict[tuple[str, str], tuple[float, str]] = {}
+_cache: dict[tuple, tuple[float, str]] = {}
 CACHE_SECONDS = 24 * 3600
 
 
@@ -248,8 +252,8 @@ def list_models(http: httpx.Client, p: Provider) -> list[dict]:
         if isinstance(m.get("created_at"), str):
             created = int(re.sub(r"\D", "", m["created_at"])[:14] or 0)
         pricing = m.get("pricing") or {}
-        free = mid.endswith(":free") or (bool(pricing) and str(pricing.get("prompt")) in ("0", "0.0")
-                                          and str(pricing.get("completion")) in ("0", "0.0"))
+        # OpenRouter: free only when every listed price is exactly zero (a ':free' id alone is not enough)
+        free = all_zero(pricing) if p.name == "openrouter" else (mid.endswith(":free") or all_zero(pricing))
         out.append({"id": mid, "created": created if isinstance(created, (int, float)) else 0, "free": free})
     return out
 
@@ -258,10 +262,50 @@ def _version_key(mid: str) -> tuple:
     return tuple(int(n) for n in re.findall(r"\d+", mid)[:4])
 
 
-def pick_model(name: str, models: list[dict]) -> str | None:
-    """Best chat model for tailoring: preferred family, full-size over mini/lite, newest first.
-    OpenRouter only ever picks free models."""
-    cands = [m for m in models if not _NOT_CHAT.search(m["id"])]
+# The free-ai-kit model scout (sibling folder) scores free models on small coding tasks. SCOUT_RESULTS points at
+# its scout/models.json ("off" disables); unset means the kit's default path when that file exists.
+KIT_SCOUT_DIR = Path(__file__).resolve().parents[2] / "free-ai-kit" / "scout"
+_SCOUT_LIVE = ("probation", "active", "strong")
+
+
+def scout_file(env: str, name: str) -> Path | None:
+    raw = os.environ.get(env)
+    if raw is None:
+        path = KIT_SCOUT_DIR / name
+    elif raw.strip().lower() in ("", "0", "off", "none"):
+        return None
+    else:
+        path = Path(raw.strip()).expanduser()
+    return path if path.is_file() else None
+
+
+def scout_results(name: str) -> tuple[dict[str, float], frozenset, float]:
+    """({model: score} of free models the scout keeps in its router, models it removed, file mtime) for a provider."""
+    path = scout_file("SCOUT_RESULTS", "models.json")
+    if not path:
+        return {}, frozenset(), 0.0
+    try:
+        data, mtime = json.loads(path.read_text()), path.stat().st_mtime
+    except (OSError, ValueError):
+        return {}, frozenset(), 0.0
+    scores, removed = {}, set()
+    for e in data.get("models") or [] if isinstance(data, dict) else []:
+        if not isinstance(e, dict) or e.get("provider") != name or not e.get("model"):
+            continue
+        mid = str(e["model"]).removeprefix("models/")
+        score = (e.get("scores") or {}).get("score")
+        if e.get("status") == "removed":
+            removed.add(mid)
+        elif e.get("status") in _SCOUT_LIVE and isinstance(score, (int, float)):
+            scores[mid] = float(score)
+    return scores, frozenset(removed), mtime
+
+
+def pick_model(name: str, models: list[dict], scout: tuple | None = None) -> str | None:
+    """Best chat model for tailoring: the scout's best-scoring model when one is listed, else preferred family,
+    full-size over mini/lite, newest first. OpenRouter only ever picks free models."""
+    scores, removed, _ = scout if scout is not None else scout_results(name)
+    cands = [m for m in models if not _NOT_CHAT.search(m["id"]) and m["id"] not in removed]
     if name == "openrouter":
         cands = [m for m in cands if m["free"]]
     if not cands:
@@ -273,18 +317,23 @@ def pick_model(name: str, models: list[dict]) -> str | None:
         return (fam, 1 if _SMALL.search(m["id"]) else 0, -float(m["created"] or 0),
                 tuple(-n for n in _version_key(m["id"])), m["id"])
 
+    scored = [m for m in cands if m["id"] in scores]
+    if scored:
+        return sorted(scored, key=lambda m: (-scores[m["id"]], rank(m)))[0]["id"]
     return sorted(cands, key=rank)[0]["id"]
 
 
 def resolve_auto(http: httpx.Client, p: Provider) -> Provider:
-    """Provider with a concrete model. Auto choices are cached for a day per provider and key."""
+    """Provider with a concrete model. Auto choices are cached for a day per provider, key and scout file, except
+    OpenRouter: its list is fetched on every resolve so the price is re-checked to be exactly zero each time."""
     if p.model != AUTO:
         return p
-    ck = (p.name, hashlib.sha256(p.key.encode()).hexdigest()[:16])
+    scout = scout_results(p.name)
+    ck = (p.name, hashlib.sha256(p.key.encode()).hexdigest()[:16], scout[2])
     hit = _cache.get(ck)
-    if hit and time.time() - hit[0] < CACHE_SECONDS:
+    if hit and time.time() - hit[0] < CACHE_SECONDS and p.name != "openrouter":
         return replace(p, model=hit[1])
-    picked = pick_model(p.name, list_models(http, p))
+    picked = pick_model(p.name, list_models(http, p), scout)
     if not picked:
         raise LookupError("no suitable model in the provider's list; set one on the AI providers page")
     _cache[ck] = (time.time(), picked)
