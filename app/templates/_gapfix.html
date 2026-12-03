@@ -1,0 +1,82 @@
+{#- "Gap -> Fix" card at the top of a tailored resume; gap = gapfix.gap_fix() -#}
+{%- set STATE = {'full': 'shown', 'partial': 'partly shown', 'none': 'not shown'} -%}
+{%- macro dot(st, when) -%}
+<svg class="gfdot {{ st }}" viewBox="0 0 16 16" width="16" height="16" fill="none" role="img" aria-label="{{ when }}: {{ STATE[st] }}"><title>{{ when }}: {{ STATE[st] }}</title>
+{%- if st == 'full' -%}<circle cx="8" cy="8" r="6" fill="currentColor" stroke="currentColor" stroke-width="2"/>
+{%- elif st == 'partial' -%}<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>
+{%- else -%}<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/>{%- endif -%}
+</svg>
+{%- endmacro -%}
+{%- macro ring(v, label) -%}
+<div class="ring lg gf-{{ label }}" role="img" aria-label="{{ label|capitalize }} tailoring: {{ v }}% of the posting's keywords shown" title="{{ label|capitalize }}: {{ v }}% of the posting's keywords shown">
+  <svg viewBox="0 0 36 36" width="76" height="76" aria-hidden="true"><circle class="track" cx="18" cy="18" r="15.9" pathLength="100" fill="none" stroke="#d0d4da" stroke-width="3"/><circle class="val" cx="18" cy="18" r="15.9" pathLength="100" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="{{ v }} 100"/></svg>
+  <b>{{ v }}%<small>{{ label }}</small></b>
+</div>
+{%- endmacro -%}
+{%- set SEG = {'shown': 'shown in your master', 'now_shown': 'had it, now shown', 'hidden': 'in your profile, not shown here', 'missing': 'not in your profile'} -%}
+<section class="card gapfix" id="gapfix">
+  <div class="row between">
+    <h2>How this resume closes the gaps</h2>
+    <span class="muted small">Before = your {{ gap.basis }} &middot; an estimate, not the employer's score</span>
+  </div>
+  <div class="gf-head">
+    <div class="gf-rings">
+      {{ ring(gap.before, 'before') }}
+      <svg class="gf-arrow" viewBox="0 0 64 16" width="64" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h58M53 2l7 6-7 6"/></svg>
+      {{ ring(gap.after, 'after') }}
+    </div>
+    <div class="gf-what">
+      <b>ATS keyword match</b>
+      <span class="muted small">{{ gap.seg.shown|length + gap.seg.now_shown|length }} of {{ gap.total }} keywords from the posting appear in this resume
+        {%- if gap.after > gap.before %} (up {{ gap.after - gap.before }} points){% elif gap.after < gap.before %} (down {{ gap.before - gap.after }}: some you have were left out, marked "in profile, not shown"){% endif %}.</span>
+    </div>
+  </div>
+
+  {% if gap.total %}
+  <div class="gf-kw">
+    <span class="gf-label">Keywords</span>
+    <svg class="gf-bar" viewBox="0 0 100 10" width="100%" height="12" preserveAspectRatio="none" role="img" aria-label="Posting keywords: {% for b in gap.bar %}{{ b.n }} {{ SEG[b.kind] }}{{ ', ' if not loop.last }}{% endfor %}">
+      {%- for b in gap.bar %}<rect class="seg-{{ b.kind }}" x="{{ b.x }}" y="0" width="{{ b.w }}" height="10" fill="#9aa1ab"><title>{{ b.n }} {{ SEG[b.kind] }}</title></rect>{% endfor -%}
+    </svg>
+    <ul class="gf-legend small">
+      {% for kind in ('shown', 'now_shown', 'hidden', 'missing') %}{% if gap.seg[kind] or kind != 'hidden' %}
+      <li title="{{ gap.seg[kind]|join(', ') if gap.seg[kind] else 'none' }}"><svg class="seg-{{ kind }}" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="#9aa1ab"/></svg>
+        {{ SEG[kind]|capitalize }} <b>{{ gap.seg[kind]|length }}</b></li>
+      {% endif %}{% endfor %}
+    </ul>
+    {% if gap.seg.now_shown %}<p class="small gf-list"><span class="muted">Now shown:</span> {% for k in gap.seg.now_shown %}<span class="tag gf-now">{{ k }}</span> {% endfor %}</p>{% endif %}
+    {% if gap.seg.hidden %}<p class="small gf-list"><span class="muted">You have, not shown here:</span> {% for k in gap.seg.hidden %}<span class="tag gf-hid">{{ k }}</span> {% endfor %}</p>{% endif %}
+    {% if gap.seg.missing %}<p class="small gf-list"><span class="muted">Not in your profile (not added):</span> {% for k in gap.seg.missing %}<span class="tag more">{{ k }}</span> {% endfor %}
+      {% if fact_roles and ats and ats.missing %}<a class="small" href="#addfact">Actually used one of these?</a>{% endif %}</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if gap.rows %}
+  <div class="gf-reqs">
+    <div class="gf-rhead"><span>{{ 'Requirements (as the AI read them)' if gap.source == 'ai' else "Requirements (from the posting's keywords)" }}</span><span class="gf-ba">before &rarr; after</span><span></span></div>
+    {% for r in gap.rows %}
+    <div class="gf-row">
+      <span class="gf-req">{{ r.label }}</span>
+      <span class="gf-ba">{{ dot(r.before, 'Before') }}<span class="gf-to" aria-hidden="true">&rarr;</span>{{ dot(r.after, 'After') }}</span>
+      <span class="gf-verdict">
+        {% if r.verdict == 'covered' %}<span class="pill cov-covered">&check; covered</span>
+        {% elif r.verdict == 'partial' %}<span class="pill cov-partial">partial</span>
+        {% elif r.verdict == 'not shown' %}<span class="pill cov-partial" title="In your profile, but this resume doesn't show it">in profile, not shown</span>
+        {% else %}<span class="pill cov-gap" title="Not in your profile: it was not added">gap (not in profile)</span>{% endif %}
+        {% if r.anchor %}<a class="gf-jump" href="#{{ r.anchor }}" title="Jump to the bullet that shows this">&nearr; bullet</a>{% endif %}
+      </span>
+    </div>
+    {% endfor %}
+    {% if gap.more_rows %}<p class="muted small gf-more">{{ gap.more_rows }} more in the ATS check below.</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% set c = gap.counts %}
+  {% set parts = [] %}
+  {% if c.rewritten %}{% set _ = parts.append(c.rewritten ~ ' bullet' ~ ('' if c.rewritten == 1 else 's') ~ ' rewritten') %}{% endif %}
+  {% if c.moved_up %}{% set _ = parts.append(c.moved_up ~ ' moved up') %}{% endif %}
+  {% if c.trimmed %}{% set _ = parts.append(c.trimmed ~ ' trimmed') %}{% endif %}
+  {% if c.from_extras %}{% set _ = parts.append(c.from_extras ~ ' added from role extras') %}{% endif %}
+  {% if c.summary and c.summary != 'kept' %}{% set _ = parts.append('summary ' ~ c.summary) %}{% endif %}
+  <p class="gf-counts small">{{ parts|join(' · ') if parts else 'Bullets kept as in your profile' }} &middot; <a href="#before-after">see role by role</a></p>
+</section>

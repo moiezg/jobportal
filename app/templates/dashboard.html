@@ -58,7 +58,7 @@
 </div>
 {% if top %}
 <div class="grid four">
-  {% for j, s in top %}{{ job_card(j, s, loop.index0, csrf_token, labels) }}{% endfor %}
+  {% for j, s in top %}{{ job_card(j, s, loop.index0, csrf_token, labels, gap_mini.get(j.id)) }}{% endfor %}
 </div>
 {% else %}
 <div class="card empty">No jobs fit your rules{% if min_match %} at {{ min_match }}%+ match{% endif %} yet. Fetch new jobs, loosen your <a href="/profile">job rules</a>{% if min_match %}, or <a href="/jobs?min_match=0">lower the match threshold</a>{% endif %}.</div>
@@ -69,7 +69,7 @@
   <h2>More matches</h2>
   <a href="/jobs?sort=fit&amp;view=list">See all in a list &rsaquo;</a>
 </div>
-{{ job_rows(more, csrf_token, labels, has_resume, has_key) }}
+{{ job_rows(more, csrf_token, labels, has_resume, has_key, gap_mini) }}
 {% endif %}
 
 {% if not setup_done %}

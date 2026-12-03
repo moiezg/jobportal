@@ -15,8 +15,13 @@
 } -%}
 {%- macro icon(name) -%}<svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ICONS[name]|safe }}</svg>{%- endmacro -%}
 
+{#- tiny "ATS 54→82 · 1 gap" link to the latest tailored resume of a job; m = gapfix.minis() entry -#}
+{%- macro gap_pill(m) -%}
+<a class="gapmini" href="/tailored/{{ m.tid }}#gapfix" title="Your tailored resume: posting keywords shown before ({{ m.before }}%) and after ({{ m.after }}%) tailoring; {{ m.gaps }} requirement{{ '' if m.gaps == 1 else 's' }} still a gap">ATS {{ m.before }}&rarr;{{ m.after }}{% if m.gaps %} &middot; {{ m.gaps }} gap{{ '' if m.gaps == 1 else 's' }}{% endif %}</a>
+{%- endmacro -%}
+
 {#- the pastel job card used on the dashboard and the jobs page -#}
-{%- macro job_card(j, s, i, csrf_token, labels) -%}
+{%- macro job_card(j, s, i, csrf_token, labels, mini=None) -%}
 <article class="jcard">
   <a class="jtop p{{ i % 6 }}" href="/jobs/{{ j.id }}">
     <div class="jhead">
@@ -45,6 +50,7 @@
     </div>
     <span class="jarrow">{{ icon("arrow") }}</span>
   </a>
+  {% if mini %}<div class="jgap">{{ gap_pill(mini) }}</div>{% endif %}
   <div class="jfoot">
     <span class="av sm h{{ j.company|hue }}">{{ (j.company or '?')[:1]|upper }}</span>
     <div class="jco"><b>{{ j.company }}</b><span>via {{ labels.get(j.source, j.source) }}</span></div>
@@ -61,7 +67,7 @@
 {%- endmacro -%}
 
 {#- compact rows with actions, for the jobs list view and the dashboard; pairs = [(job, score), ...] -#}
-{%- macro job_rows(pairs, csrf_token, labels, has_resume, has_key) -%}
+{%- macro job_rows(pairs, csrf_token, labels, has_resume, has_key, minis={}) -%}
 <div class="table joblist">
   <table>
     <thead><tr><th>Job</th><th class="hide-sm">Location</th><th>Posted</th><th>Match</th><th>Shortlist</th>
@@ -73,7 +79,7 @@
           <span><b>{{ j.title }}</b><span>{{ j.company }}</span></span></a></td>
         <td class="hide-sm small">{{ j.location or 'Not stated' }}</td>
         <td class="small nowrap" title="{{ j.posted_at|dt }}">{{ j.posted_at|ago if j.posted_at else 'Unknown' }}{% if j.applicants is not none %}<br><span class="muted">{{ j.applicants }} applicants</span>{% endif %}</td>
-        <td>{{ s.pct ~ '%' if s.pct is not none else '–' }}</td>
+        <td>{{ s.pct ~ '%' if s.pct is not none else '–' }}{% if minis.get(j.id) %}<br>{{ gap_pill(minis.get(j.id)) }}{% endif %}</td>
         <td>{% if s.shortlist is not none %}<span class="jflag chance {{ s.label|lower }}">{{ s.shortlist }}%</span>{% else %}<span class="muted small">{{ 'Fits' if j.match == 1 else ('Maybe' if j.match == 2 else '–') }}</span>{% endif %}</td>
         <td class="hide-sm small muted">{{ labels.get(j.source, j.source) }}</td>
         <td class="right">

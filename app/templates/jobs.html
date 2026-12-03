@@ -83,10 +83,10 @@
 {% endif %}
 
 {% if view == 'list' %}
-  {% if jobs %}{{ job_rows(pairs, csrf_token, labels, has_resume, has_key) }}{% endif %}
+  {% if jobs %}{{ job_rows(pairs, csrf_token, labels, has_resume, has_key, gap_mini) }}{% endif %}
 {% else %}
 <div class="grid">
-  {% for j in jobs %}{{ job_card(j, scores[loop.index0], loop.index0, csrf_token, labels) }}{% endfor %}
+  {% for j in jobs %}{{ job_card(j, scores[loop.index0], loop.index0, csrf_token, labels, gap_mini.get(j.id)) }}{% endfor %}
 </div>
 {% endif %}
 

@@ -27,7 +27,7 @@ from .diffview import role_diffs
 from .docgen import build_cover_docx, build_docx, safe_filename
 from .pdfgen import ATS_TEMPLATE, PdfError, build_cover_pdf, build_pdf
 from .local_cover import write_local_cover
-from . import candidate, groups, llm
+from . import candidate, gapfix, groups, llm
 from .ats_score import ats_check
 from .llm import chain, not_configured
 from .bullet_tailor import tailor_bullets
@@ -280,7 +280,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                       has_resume=bool(facts), has_key=bool(chain(llm.effective(settings, conn))),
                       status=status if status in db.STATUSES else "", steps=steps,
                       setup_done=all(done for _, _, done, _ in steps), min_match=min_match,
-                      last=db.get_setting(conn, "last_refresh"), running=app.state.refresher.running)
+                      last=db.get_setting(conn, "last_refresh"), running=app.state.refresher.running,
+                      gap_mini=gapfix.minis(conn, [j for j, _ in top + more]))
 
     # ---- jobs ------------------------------------------------------------------------
 
@@ -364,7 +365,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             last=db.get_setting(conn, "last_refresh"), running=app.state.refresher.running,
             has_resume=bool(candidate.tailoring_inputs(conn)[0]),
             uk_loaded=UKRegister(conn).loaded, view=view, min_match=min_match, hidden=hidden,
-            has_key=bool(chain(llm.effective(settings, conn))),
+            has_key=bool(chain(llm.effective(settings, conn))), gap_mini=gapfix.minis(conn, rows),
         )
 
     @app.get("/jobs/{job_id}", dependencies=auth)
@@ -507,11 +508,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         posting = "\n\n".join(f"{j['title']}\n{(j['description'] or '')[:4000]}" for j in jobs)
         ats = ats_check(resume, jobs[0]["title"] if jobs else row["group_name"], posting,
                         candidate.scoring_facts(conn)) if jobs else None
+        notes, diffs = json.loads(row["notes_json"]), role_diffs(candidate.load_profile(conn), resume)
+        gap = gapfix.for_page(conn, resume, notes, jobs[0]["title"], posting, diffs, ats) if jobs else None
         return render(request, "tailored.html", t=row, resume=resume,
-                      notes=json.loads(row["notes_json"]), ats=ats, fact_roles=_fact_roles(conn),
+                      notes=notes, ats=ats, fact_roles=_fact_roles(conn),
                       back=f"/groups/resume/{gid}",
                       group={"name": row["group_name"], "size": len(jobs), "jobs": jobs},
-                      diffs=role_diffs(candidate.load_profile(conn), resume))
+                      diffs=diffs, gap=gap)
 
     def _pdf_response(request: Request, resume: dict, fname: str, back: str):
         ats = request.query_params.get("ats") != "0"      # ATS-safe single column is the default; ?ats=0 = designed
@@ -913,10 +916,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         resume = json.loads(row["resume_json"])
         job = conn.execute("SELECT title, description FROM jobs WHERE id=?", (row["jid"],)).fetchone()
         ats = ats_check(resume, job["title"], job["description"], candidate.scoring_facts(conn)) if job else None
+        notes, diffs = json.loads(row["notes_json"]), role_diffs(candidate.load_profile(conn), resume)
+        gap = gapfix.for_page(conn, resume, notes, job["title"], job["description"] or "", diffs, ats) if job else None
         return render(request, "tailored.html", t=row, resume=resume,
-                      notes=json.loads(row["notes_json"]), ats=ats, fact_roles=_fact_roles(conn),
+                      notes=notes, ats=ats, fact_roles=_fact_roles(conn),
                       back=f"/tailored/{tid}",
-                      diffs=role_diffs(candidate.load_profile(conn), resume))
+                      diffs=diffs, gap=gap)
 
     @app.get("/tailored/{tid}/download.docx", dependencies=auth)
     def tailored_docx(tid: int, conn=Depends(get_db)):

@@ -35,7 +35,7 @@ def _company_key(name: str) -> str:
 
 
 def role_diffs(profile: dict, tailored: dict) -> list[dict]:
-    """[{title, company, dates, open, rows: [{status, after, before, score}], removed: [str]}]"""
+    """[{title, company, dates, open, rows: [{status, after, before, score, anchor, src}], removed: [str]}]"""
     originals = {}
     for e in profile.get("experience") or []:
         originals.setdefault(_company_key(e.get("company", "")), []).append(e)
@@ -45,7 +45,7 @@ def role_diffs(profile: dict, tailored: dict) -> list[dict]:
         before = [b for src in sources for b in src.get("bullets") or []]
         used: set[int] = set()
         rows = []
-        for after in e.get("bullets") or []:
+        for k, after in enumerate(e.get("bullets") or []):
             best, best_i = 0.0, -1
             for j, b in enumerate(before):
                 s = _similar(after, b)
@@ -59,7 +59,8 @@ def role_diffs(profile: dict, tailored: dict) -> list[dict]:
                 status = "New"
             if status != "New" and best_i >= 0:
                 used.add(best_i)
-            rows.append({"status": status, "after": after, "score": round(best, 2),
+            rows.append({"status": status, "after": after, "score": round(best, 2), "anchor": f"b{i}-{k}",
+                         "src": best_i if status != "New" and best_i >= 0 else None,
                          "before": before[best_i] if status != "New" and best_i >= 0 else ""})
         removed = [b for j, b in enumerate(before) if j not in used]
         counts = {k: sum(r["status"] == k for r in rows) for k in ("Kept", "Rewritten", "New")}

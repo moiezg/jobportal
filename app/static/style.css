@@ -316,3 +316,60 @@ footer a { color: var(--muted); }
 .diffcell .pill { margin-right: 6px; }
 .removed li { text-decoration: line-through; text-decoration-color: var(--faint); }
 @media (max-width: 760px) { .diffgrid { grid-template-columns: 1fr; } .diffcell.before { border-left: 0; } }
+
+/* ---- tailored resume: Gap -> Fix card (gapfix.py, _gapfix.html) ----------------------- */
+.gapfix { background: linear-gradient(180deg, var(--p4), var(--card) 160px); }
+.gf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 28px; margin: 6px 0 16px; }
+.gf-rings { display: flex; align-items: center; gap: 10px; }
+.ring.lg, .ring.lg svg { width: 76px; height: 76px; }
+.ring.lg .track { stroke-width: 3.2; }
+.ring.lg .val { stroke-width: 3.2; }
+.ring.lg b { font-size: 1.02rem; font-weight: 700; }
+.ring.lg b small { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
+.ring.gf-before .val { stroke: var(--faint); }
+.ring.gf-after .val { stroke: var(--good); }
+.gf-arrow { color: var(--faint); }
+.gf-what b { display: block; font-size: 1.05rem; }
+.gf-what span { display: block; max-width: 520px; }
+.gf-kw { display: grid; grid-template-columns: 110px 1fr; gap: 8px 14px; align-items: center; margin-bottom: 16px; }
+.gf-label { font-weight: 600; font-size: 0.9rem; }
+.gf-bar { display: block; width: 100%; height: 12px; border-radius: 99px; background: var(--grey-bg); overflow: hidden; }
+.gf-legend, .gf-list { grid-column: 2; margin: 0; }
+.gf-legend { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); }
+.gf-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.gf-legend b { color: var(--text); }
+.seg-shown, .seg-shown rect { fill: var(--ink); }
+.seg-now_shown, .seg-now_shown rect { fill: var(--good); }
+.seg-hidden, .seg-hidden rect { fill: var(--warn); }
+.seg-missing, .seg-missing rect { fill: #d9dce1; }
+@media (prefers-color-scheme: dark) { .seg-missing, .seg-missing rect { fill: #3a424b; } }
+.gf-reqs { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+.gf-rhead, .gf-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 290px; gap: 12px;
+  align-items: center; padding: 8px 14px; }
+.gf-rhead { font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); font-weight: 600;
+  background: var(--hover); border-bottom: 1px solid var(--line); }
+.gf-row { border-bottom: 1px solid var(--line); font-size: 0.92rem; }
+.gf-row:last-child { border-bottom: 0; }
+.gf-ba { display: inline-flex; align-items: center; gap: 8px; justify-content: center; }
+.gf-to { color: var(--faint); }
+.gfdot { flex: none; color: var(--muted); }
+.gfdot.full { color: var(--good); }
+.gfdot.partial { color: var(--warn); }
+.gfdot.none { color: var(--faint); }
+.gf-verdict { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gf-jump { font-size: 0.8rem; font-weight: 600; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--text); white-space: nowrap; }
+.gf-jump:hover { background: var(--hover); text-decoration: none; }
+.gf-counts { margin: 14px 0 0; color: var(--muted); }
+.gf-more { margin: 0; padding: 8px 14px; }
+.gf-rhead .gf-ba { white-space: nowrap; }
+@keyframes gf-flash { 0%, 40% { background: var(--warn-bg); box-shadow: inset 4px 0 0 var(--warn); } 100% { background: transparent; } }
+.diffcell.after:target { animation: gf-flash 2.4s ease-out; scroll-margin-top: 90px; }
+.jgap { padding: 8px 6px 0; }
+.gapmini { display: inline-flex; align-items: center; font-size: 0.74rem; font-weight: 600; padding: 2px 9px;
+  border-radius: 999px; background: var(--good-bg); color: var(--good); white-space: nowrap; }
+.gapmini:hover { text-decoration: none; filter: brightness(0.97); }
+@media (max-width: 760px) { .gf-kw { grid-template-columns: 1fr; } .gf-legend, .gf-list { grid-column: 1; }
+  .gf-rhead { display: none; } .gf-row { grid-template-columns: 1fr auto; } .gf-verdict { grid-column: 1 / -1; } }
+.tag.gf-now { background: var(--good-bg); color: var(--good); font-weight: 600; }
+.tag.gf-hid { background: var(--warn-bg); color: var(--warn); }

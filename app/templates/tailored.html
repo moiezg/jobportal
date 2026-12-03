@@ -24,6 +24,8 @@
 </div>
 {% endif %}
 
+{% if gap %}{% include "_gapfix.html" %}{% endif %}
+
 {% set designed = request.query_params.get('design') == '1' %}
 {% set preview_url = ('/groups/resume/' if group else '/tailored/') ~ t.id ~ '/preview.pdf' ~ ('?ats=0' if designed else '') %}
 <section class="card">
@@ -67,7 +69,7 @@ Still read it through once.</p></section>
   {% if ats.missing %}<p class="small"><strong>Asked for, not in your profile (don't claim):</strong>
     {% for k in ats.missing %}<span class="tag more">{{ k }}</span> {% endfor %}</p>
     {% if fact_roles %}
-    <details class="factcap">
+    <details class="factcap" id="addfact">
       <summary class="small">Actually used one of these? Add where, and the next tailoring can use it</summary>
       {% for k in ats.missing %}
       <form method="post" action="/me/fact" class="factrow">
@@ -173,7 +175,7 @@ Still read it through once.</p></section>
     <div class="diffgrid">
       <div class="diffhead">In this resume</div><div class="diffhead">Your profile</div>
       {% for row in d.rows %}
-        <div class="diffcell after"><span class="pill diff-{{ row.status|lower }}">{{ row.status }}</span> {{ row.after }}</div>
+        <div class="diffcell after" id="{{ row.anchor }}"><span class="pill diff-{{ row.status|lower }}">{{ row.status }}</span> {{ row.after }}</div>
         <div class="diffcell before">{% if row.before %}{{ row.before }}{% else %}<span class="muted">No single source bullet: check it is true for this role.</span>{% endif %}</div>
       {% endfor %}
     </div>

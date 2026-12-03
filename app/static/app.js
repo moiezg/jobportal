@@ -44,3 +44,16 @@ document.addEventListener("change", (e) => {
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("form[data-group]").forEach(syncGroup);
 });
+
+// Gap -> Fix card: a jump link to a bullet (or the "add a fact" form) inside a closed <details> opens it first,
+// so the :target highlight is visible. Without JS the recent roles are open anyway.
+function openTarget() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  const el = id && document.getElementById(id);
+  if (!el) return;
+  for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+  if (el.matches("details")) el.open = true;
+  el.scrollIntoView({ block: "center" });
+}
+window.addEventListener("hashchange", openTarget);
+document.addEventListener("DOMContentLoaded", openTarget);
