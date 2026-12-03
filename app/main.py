@@ -27,7 +27,7 @@ from .diffview import role_diffs
 from .docgen import build_cover_docx, build_docx, safe_filename
 from .pdfgen import ATS_TEMPLATE, PdfError, build_cover_pdf, build_pdf
 from .local_cover import write_local_cover
-from . import candidate, gapfix, groups, llm
+from . import candidate, gapfix, groups, liveness, llm
 from .ats_score import ats_check
 from .llm import chain, not_configured
 from .bullet_tailor import tailor_bullets
@@ -177,7 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if request.session.get("auth"):
             with db.session(settings) as conn:
                 nav = dict(conn.execute(
-                    "SELECT (SELECT COUNT(*) FROM jobs WHERE match = 1) AS fits, "
+                    f"SELECT (SELECT COUNT(*) FROM jobs WHERE match = 1 AND {db.OPEN}) AS fits, "
                     "(SELECT COUNT(*) FROM applications) AS tracked").fetchone())
         ctx.update(csrf_token=csrf_token(request), flash=msgs, labels=SOURCE_LABELS,
                    statuses=db.STATUSES, nav=nav)
@@ -254,7 +254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mine = _me(conn)
         recent = conn.execute(
             "SELECT jobs.*, (SELECT status FROM applications a WHERE a.job_id = jobs.id) AS app_status "
-            "FROM jobs WHERE match = 1 ORDER BY posted_at IS NULL, posted_at DESC LIMIT 60").fetchall()
+            f"FROM jobs WHERE match = 1 AND {db.OPEN} ORDER BY posted_at IS NULL, posted_at DESC LIMIT 60").fetchall()
         min_match = _min_match(request)
         ranked = sorted(((j, s) for j in recent if _passes(s := _cached_score(j, mine), min_match)),
                         key=lambda t: (-(t[1]["shortlist"] or 0), -(t[1]["pct"] or 0)))
@@ -263,7 +263,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if status in db.STATUSES:
             where, params = "WHERE a.status = ?", [status]
         apps = conn.execute(
-            "SELECT a.*, j.title, j.company, j.url, j.id AS jid, "
+            "SELECT a.*, j.title, j.company, j.url, j.id AS jid, j.closed_at, j.closed_reason, "
             "(SELECT COUNT(*) FROM tailored t WHERE t.job_id = j.id) AS tailorings "
             f"FROM applications a JOIN jobs j ON j.id = a.job_id {where} "
             "ORDER BY a.updated_at DESC LIMIT 50", params).fetchall()
@@ -295,7 +295,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request.session["jobs_view"] = view
         view = request.session.get("jobs_view", "cards")
         min_match = _min_match(request, min_match)
-        where, params = [], []
+        where, params = [db.OPEN], []            # closed jobs are never listed
         if show == "fit":
             where.append("match = 1")
         elif show == "maybe":
@@ -344,17 +344,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rows = conn.execute(select + " LIMIT ? OFFSET ?", params + [PAGE_SIZE, (page - 1) * PAGE_SIZE]).fetchall()
             page_scores = None
         counts = conn.execute(
-            "SELECT SUM(match = 1) AS fit, SUM(match = 2) AS maybe, COUNT(*) AS total FROM jobs"
+            f"SELECT SUM(match = 1) AS fit, SUM(match = 2) AS maybe, COUNT(*) AS total FROM jobs WHERE {db.OPEN}"
         ).fetchone()
         base_qs = urlencode({k: v for k, v in dict(q=q, show=show, mode=mode, sponsorship=sponsorship,
                                                    country=country, source=source, sort=sort).items() if v})
         per_country: dict[str, int] = {}
-        for r in conn.execute("SELECT countries FROM jobs WHERE countries != ''"):
+        for r in conn.execute(f"SELECT countries FROM jobs WHERE countries != '' AND {db.OPEN}"):
             for code in set(r["countries"].split(",")):
                 per_country[code] = per_country.get(code, 0) + 1
         india_n = conn.execute(
-            "SELECT COUNT(*) AS n FROM jobs WHERE (',' || countries || ',') LIKE '%,IN,%' "
-            "OR (work_mode = 'remote' AND remote_scope = 'worldwide')").fetchone()["n"]
+            f"SELECT COUNT(*) AS n FROM jobs WHERE {db.OPEN} AND ((',' || countries || ',') LIKE '%,IN,%' "
+            "OR (work_mode = 'remote' AND remote_scope = 'worldwide'))").fetchone()["n"]
         country_opts = sorted(((c, country_name(c), n) for c, n in per_country.items()), key=lambda t: t[1])
         scores = page_scores if page_scores is not None else [score(j, mine) for j in rows]
         return render(
@@ -373,6 +373,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
         if not job:
             raise HTTPException(404, "Job not found")
+        if job["closed_at"] is None and liveness.enabled() and liveness.is_stale(job["checked_at"]):
+            # "is it still open?" at most once a day per job; only positive evidence closes it
+            liveness.check_now(settings, conn, job)
+            conn.commit()
+            job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
         application = conn.execute("SELECT * FROM applications WHERE job_id=?", (job_id,)).fetchone()
         versions = conn.execute(
             "SELECT id, created_at, model FROM tailored WHERE job_id=? ORDER BY id DESC", (job_id,)
@@ -384,6 +389,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                       fit=score(job, _me(conn)),
                       has_resume=bool(candidate.tailoring_inputs(conn)[0]),
                       has_key=bool(chain(llm.effective(settings, conn))))
+
+    @app.post("/jobs/{job_id}/check", dependencies=guarded)
+    def check_job_open(request: Request, job_id: int, conn=Depends(get_db)):
+        job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if not job:
+            raise HTTPException(404, "Job not found")
+        if job["closed_at"]:
+            flash(request, "This job is already marked closed.", "error")
+        else:
+            verdict = liveness.check_now(settings, conn, job, timeout=8.0)
+            if verdict.status == "closed":
+                flash(request, f"This job looks closed: {verdict.reason}.", "error")
+            elif verdict.status == "open":
+                flash(request, f"Still open as far as we can tell ({verdict.reason}).", "ok")
+            else:
+                flash(request, f"Couldn't check right now ({verdict.reason}); it stays listed.", "error")
+        return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
     @app.post("/jobs/{job_id}/track", dependencies=guarded)
     def track_job(request: Request, job_id: int, conn=Depends(get_db)):
@@ -415,7 +437,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def _groups(conn, min_match: int = 0):
         rows = conn.execute(
             "SELECT jobs.*, (SELECT status FROM applications a WHERE a.job_id = jobs.id) AS app_status "
-            "FROM jobs WHERE match = 1 AND id NOT IN "
+            f"FROM jobs WHERE match = 1 AND {db.OPEN} AND id NOT IN "
             "(SELECT job_id FROM applications WHERE status != 'saved') "
             "ORDER BY posted_at IS NULL, posted_at DESC LIMIT 500").fetchall()
         me = _me(conn)
@@ -1158,7 +1180,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/tracker", dependencies=auth)
     def tracker_page(request: Request, conn=Depends(get_db)):
         rows = conn.execute(
-            "SELECT a.*, j.title, j.company, j.location, j.url, j.id AS jid FROM applications a "
+            "SELECT a.*, j.title, j.company, j.location, j.url, j.id AS jid, j.closed_at, j.closed_reason "
+            "FROM applications a "
             "JOIN jobs j ON j.id = a.job_id ORDER BY a.updated_at DESC").fetchall()
         return render(request, "tracker.html", apps=rows)
 

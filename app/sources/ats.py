@@ -25,7 +25,7 @@ from ..geo import infer_countries, infer_work_mode
 from ..matching import title_ok
 from ..models import Job, Profile
 from ..textutil import html_to_text, safe_url
-from .base import SourceSkipped, iso_from_ms, norm_date, polite_sleep
+from .base import Coverage, FetchResult, SourceSkipped, iso_from_ms, norm_date, polite_sleep
 
 SPEC = re.compile(r"^(greenhouse|lever|lever-eu|ashby|smartrecruiters|recruitee|personio):([A-Za-z0-9_.-]{1,80})$")
 SR_MAX_PAGES = 3          # 100 postings per page
@@ -167,15 +167,20 @@ def parse_personio(xml_text: str, slug: str) -> list[Job]:
     return out
 
 
-def _fetch_smartrecruiters(client: httpx.Client, slug: str, profile: Profile) -> list[Job]:
+def _fetch_smartrecruiters(client: httpx.Client, slug: str, profile: Profile) -> tuple[list[Job], bool]:
+    """(jobs, complete): complete is False when the board has more postings than the page cap reads."""
     base = f"https://api.smartrecruiters.com/v1/companies/{slug}/postings"
     postings = []
+    complete = False
     for page in range(SR_MAX_PAGES):
         r = client.get(base, params={"limit": 100, "offset": page * 100})
         r.raise_for_status()
-        batch = (r.json() or {}).get("content") or []
+        data = r.json() or {}
+        batch = data.get("content") or []
         postings += batch
-        if len(batch) < 100:
+        total = data.get("totalFound")
+        if len(batch) < 100 or (isinstance(total, int) and len(postings) >= total):
+            complete = True
             break
     jobs, details_left = [], SR_MAX_DETAILS
     for p in postings:
@@ -187,7 +192,11 @@ def _fetch_smartrecruiters(client: httpx.Client, slug: str, profile: Profile) ->
         job = parse_smartrecruiters_posting(p, details, slug)
         if job:
             jobs.append(job)
-    return jobs
+    return jobs, complete
+
+
+def _board_ids(jobs: list[Job], prefix: str) -> set[str]:
+    return {j.external_id for j in jobs if j.external_id.startswith(prefix)}
 
 
 def fetch(client: httpx.Client, profile: Profile, settings: Settings) -> list[Job]:
@@ -197,7 +206,10 @@ def fetch(client: httpx.Client, profile: Profile, settings: Settings) -> list[Jo
         raise SourceSkipped("No company boards configured (Profile -> Company boards)")
     jobs: list[Job] = []
     errors: list[str] = []
+    coverage: list[Coverage] = []
     for ats, slug in specs:
+        before = len(jobs)
+        source, mode = ("lever" if ats == "lever-eu" else ats), "complete"
         try:
             if ats == "greenhouse":
                 info = client.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}")
@@ -216,7 +228,9 @@ def fetch(client: httpx.Client, profile: Profile, settings: Settings) -> list[Jo
                 r.raise_for_status()
                 jobs += parse_ashby(r.json(), slug)
             elif ats == "smartrecruiters":
-                jobs += _fetch_smartrecruiters(client, slug, profile)
+                got, complete = _fetch_smartrecruiters(client, slug, profile)
+                jobs += got
+                mode = "complete" if complete else "verify"   # capped boards: re-check missing jobs one by one
             elif ats == "recruitee":
                 r = client.get(f"https://{slug}.recruitee.com/api/offers/")
                 r.raise_for_status()
@@ -225,6 +239,8 @@ def fetch(client: httpx.Client, profile: Profile, settings: Settings) -> list[Jo
                 r = client.get(f"https://{slug}.jobs.personio.de/xml", params={"language": "en"})
                 r.raise_for_status()
                 jobs += parse_personio(r.text, slug)
+            # the board's feed is its whole current list: anything we stored and it no longer has is closed
+            coverage.append(Coverage(source, _board_ids(jobs[before:], f"{slug}:"), prefix=f"{slug}:", mode=mode))
         except httpx.HTTPStatusError as exc:
             errors.append(f"{ats}:{slug} HTTP {exc.response.status_code}")
         except httpx.HTTPError:
@@ -234,7 +250,7 @@ def fetch(client: httpx.Client, profile: Profile, settings: Settings) -> list[Jo
         polite_sleep(1.0)   # Lever asks for ~1 request/second
     if errors and not jobs:
         raise RuntimeError("; ".join(errors))
-    return jobs
+    return FetchResult(jobs, coverage)
 
 
 # Boards verified on 2026-12-03 to have live postings in Bangalore / India or the UK, EU, AU, NZ.

@@ -38,7 +38,7 @@
         <td><a class="pos" href="/jobs/{{ a.jid }}"><span class="av h{{ a.company|hue }}">{{ (a.company or '?')[:1]|upper }}</span>
           <span><b>{{ a.company }}</b><span>{{ a.title }}</span></span></a></td>
         <td class="hide-sm">{% if a.tailorings %}Tailored{% if a.tailorings > 1 %} &times;{{ a.tailorings }}{% endif %}{% else %}<span class="muted">Not yet</span>{% endif %}</td>
-        <td><span class="pill {{ a.status }}">{{ a.status|capitalize }}</span></td>
+        <td><span class="pill {{ a.status }}">{{ a.status|capitalize }}</span>{% if a.closed_at %} <span class="pill closed" title="{{ a.closed_reason }}">Closed</span>{% endif %}</td>
         <td class="hide-sm">{% if a.applied_on %}{{ a.applied_on|dt }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
         <td class="right muted">{{ a.updated_at|ago }}</td>
       </tr>

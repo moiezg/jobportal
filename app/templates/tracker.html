@@ -16,6 +16,7 @@
     <a class="pos" href="/jobs/{{ a.jid }}"><span class="av h{{ a.company|hue }}">{{ (a.company or '?')[:1]|upper }}</span>
       <span><b>{{ a.company }}</b><span>{{ a.title }} &middot; {{ a.location or 'location not stated' }}</span></span></a>
     <div class="row">
+      {% if a.closed_at %}<span class="pill closed" title="{{ a.closed_reason }}">Closed</span>{% endif %}
       <span class="pill {{ a.status }}">{{ a.status|capitalize }}</span>
       <a class="btn ghost sm" href="{{ a.url }}" target="_blank" rel="noopener noreferrer">Posting</a>
     </div>

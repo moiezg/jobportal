@@ -71,6 +71,7 @@ def parse_item(item: dict) -> Job | None:
         remote_scope=scope,
         description=html_to_text(item.get("description") or item.get("excerpt")),
         posted_at=iso_from_epoch(item.get("pubDate")),
+        expires_at=iso_from_epoch(expires) if isinstance(expires, (int, float)) else None,
     )
 
 

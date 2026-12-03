@@ -43,6 +43,7 @@ def parse_item(item: dict, details: dict | None = None) -> Job | None:
         location=f"{location}, UK" if location else "UK", countries="GB", work_mode="unknown",
         remote_scope="n/a", description=html_to_text(text), posted_at=_date(item.get("date")),
         applicants=item.get("applications") if isinstance(item.get("applications"), int) else None,
+        expires_at=_date(item.get("expirationDate")),
     )
 
 

@@ -151,6 +151,8 @@ input.chip { width: 130px; padding: 6px 14px; }
 .pill.interviewing { background: var(--info-bg); color: var(--info); }
 .pill.offer { background: var(--warn-bg); color: var(--warn); }
 .pill.rejected, .pill.withdrawn { background: var(--bad-bg); color: var(--bad); }
+.pill.closed { background: var(--bad-bg); color: var(--bad); }
+.closed-note { border-color: var(--bad); }
 .tag { display: inline-block; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; background: rgba(16, 20, 24, 0.07);
   color: var(--text); }
 .tag.mine { background: var(--ink); color: var(--ink-text); }

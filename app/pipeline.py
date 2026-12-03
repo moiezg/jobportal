@@ -8,12 +8,12 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from . import db
+from . import db, liveness
 from .config import Settings
 from .matching import evaluate, title_ok
 from .models import Job, Profile
-from .sources import SOURCES
-from .sources.base import SourceSkipped, describe_error, make_client
+from .sources import SOURCE_LABELS, SOURCES
+from .sources.base import Coverage, SourceSkipped, describe_error, make_client
 from .sponsorship import detect_sponsorship
 from .uk_register import UKRegister
 
@@ -46,6 +46,35 @@ def rematch_all(conn: sqlite3.Connection, profile: Profile) -> int:
     return len(rows)
 
 
+LIVENESS_PER_REFRESH = 60      # posting checks per refresh (capped boards' missing jobs, then top matches)
+
+
+def reconcile(conn: sqlite3.Connection, coverage: list[Coverage], label: str) -> tuple[int, list[int]]:
+    """Close stored jobs a successful, complete (or newest-first window) fetch no longer lists.
+    Returns (closed, ids to verify one by one) - capped listings only produce ids to verify."""
+    closed, verify = 0, []
+    for cov in coverage:
+        mode = cov.mode
+        if mode != "verify" and not cov.seen:
+            mode = "verify"            # an empty listing is more likely a glitch than every job closing at once
+        since = cov.since if mode in ("window", "verify") else None
+        missing = db.missing_jobs(conn, cov.source, cov.prefix, cov.seen, since)
+        if mode == "verify":
+            verify += [r["id"] for r in missing]
+            continue
+        for r in missing:
+            where = SOURCE_LABELS.get(cov.source, label) + (f" ({cov.prefix.rstrip(':')})" if cov.prefix else "")
+            closed += db.close_job(conn, r["id"], f"{db.NOT_LISTED} on {where} any more")
+    return closed, verify
+
+
+def top_match_ids(conn: sqlite3.Connection, limit: int) -> list[int]:
+    """Open fits, newest first (what the dashboard and Browse jobs lead with), not checked in 24h."""
+    rows = conn.execute(f"SELECT id, checked_at FROM jobs WHERE match = 1 AND {db.OPEN} "
+                        "ORDER BY posted_at IS NULL, posted_at DESC LIMIT 400").fetchall()
+    return [r["id"] for r in rows if liveness.is_stale(r["checked_at"])][:limit]
+
+
 def _due(conn: sqlite3.Connection, name: str, hours: int, force: bool) -> bool:
     if force:
         return True
@@ -63,12 +92,12 @@ def refresh_all(settings: Settings, only: list[str] | None = None, force: bool =
                 client: httpx.Client | None = None) -> dict:
     """Run every (or selected) source. Returns {source: {...}} summary."""
     summary: dict[str, dict] = {}
+    verify: list[int] = []
     own_client = client is None
     client = client or make_client(settings)
     try:
         with db.session(settings) as conn:
             profile = db.load_profile(conn)
-            uk = UKRegister(conn)
         for name, (label, fetch, min_hours) in SOURCES.items():
             if only and name not in only:
                 continue
@@ -88,6 +117,7 @@ def refresh_all(settings: Settings, only: list[str] | None = None, force: bool =
                 continue
             kept = fits = 0
             with db.session(settings) as conn:
+                uk = UKRegister(conn)       # bound to this open connection (the earlier one is closed)
                 for job in jobs:
                     if not title_ok(job.title, profile)[0]:
                         continue
@@ -95,12 +125,24 @@ def refresh_all(settings: Settings, only: list[str] | None = None, force: bool =
                     db.save_job(conn, job)
                     kept += 1
                     fits += 1 if job.match == 1 else 0
+                closed, to_verify = reconcile(conn, getattr(jobs, "coverage", []), label)
+                verify += to_verify
                 db.set_setting(conn, f"last_fetch:{name}", db.now_iso())
             summary[name] = {"label": label, "status": "ok", "fetched": len(jobs),
-                             "kept": kept, "fits": fits}
+                             "kept": kept, "fits": fits, "closed": closed}
+        with db.session(settings) as conn:
+            expired = db.close_expired(conn)
+            checks = (verify + [i for i in top_match_ids(conn, LIVENESS_PER_REFRESH) if i not in verify]
+                      )[:LIVENESS_PER_REFRESH]
+        checked = {}
+        if checks and liveness.enabled():
+            checked = liveness.sweep(settings, ids=checks, client=client, workers=4, delay=0.5, timeout=8.0)
         with db.session(settings) as conn:
             purged = db.purge_stale(conn)
-            db.set_setting(conn, "last_refresh", {"at": db.now_iso(), "summary": summary, "purged": purged})
+            db.set_setting(conn, "last_refresh", {
+                "at": db.now_iso(), "summary": summary, "purged": purged, "expired": expired,
+                "checked": sum(c.get("checked", 0) for c in checked.get("by_source", {}).values()),
+                "closed_by_check": len(checked.get("closed", []))})
     finally:
         if own_client:
             client.close()

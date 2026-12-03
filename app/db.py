@@ -5,7 +5,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .config import Settings
 from .models import Job, Profile
@@ -126,6 +126,12 @@ def init_db(settings: Settings) -> None:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
         if "applicants" not in cols:            # databases created before applicant counts existed
             conn.execute("ALTER TABLE jobs ADD COLUMN applicants INTEGER")
+        for col, ddl in (("expires_at", "TEXT"), ("closed_at", "TEXT"),
+                         ("closed_reason", "TEXT NOT NULL DEFAULT ''"), ("checked_at", "TEXT"),
+                         ("check_note", "TEXT NOT NULL DEFAULT ''")):
+            if col not in cols:                 # databases created before closed-job tracking
+                conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ddl}")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_open ON jobs(closed_at)")
 
 
 # ---- key/value settings -------------------------------------------------------------
@@ -161,8 +167,13 @@ def save_profile(conn: sqlite3.Connection, profile: Profile) -> None:
 _JOB_COLS = [
     "source", "external_id", "title", "company", "location", "countries", "work_mode",
     "remote_scope", "url", "description", "posted_at", "sponsorship", "sponsorship_evidence",
-    "uk_sponsor", "uk_sponsor_note", "match", "match_reason", "applicants",
+    "uk_sponsor", "uk_sponsor_note", "match", "match_reason", "applicants", "expires_at",
 ]
+
+# SQL condition for jobs we have no reason to think are closed; every listing, count and group uses it.
+OPEN = "closed_at IS NULL"
+# closed_reason prefix for jobs closed only because a feed stopped listing them (reopened if listed again)
+NOT_LISTED = "Not listed"
 
 
 def save_job(conn: sqlite3.Connection, job: Job) -> None:
@@ -171,7 +182,10 @@ def save_job(conn: sqlite3.Connection, job: Job) -> None:
     updates = ",".join(f"{c}=excluded.{c}" for c in _JOB_COLS if c not in ("source", "external_id"))
     conn.execute(
         f"INSERT INTO jobs({','.join(_JOB_COLS)}, fetched_at) VALUES({placeholders}, ?) "
-        f"ON CONFLICT(source, external_id) DO UPDATE SET {updates}, fetched_at=excluded.fetched_at",
+        f"ON CONFLICT(source, external_id) DO UPDATE SET {updates}, fetched_at=excluded.fetched_at, "
+        # listed again after a feed dropped it: open again; closed on explicit evidence: stays closed
+        f"closed_at = CASE WHEN jobs.closed_reason LIKE '{NOT_LISTED}%' THEN NULL ELSE jobs.closed_at END, "
+        f"closed_reason = CASE WHEN jobs.closed_reason LIKE '{NOT_LISTED}%' THEN '' ELSE jobs.closed_reason END",
         values + [now_iso()],
     )
 
@@ -188,9 +202,56 @@ def update_match(conn: sqlite3.Connection, job: Job) -> None:
     )
 
 
+def close_job(conn: sqlite3.Connection, job_id: int, reason: str) -> bool:
+    cur = conn.execute("UPDATE jobs SET closed_at=?, closed_reason=? WHERE id=? AND closed_at IS NULL",
+                       (now_iso(), reason[:300], job_id))
+    return cur.rowcount > 0
+
+
+def mark_checked(conn: sqlite3.Connection, job_id: int, note: str) -> None:
+    conn.execute("UPDATE jobs SET checked_at=?, check_note=? WHERE id=?", (now_iso(), note[:300], job_id))
+
+
+def _parse_dt(value) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def missing_jobs(conn: sqlite3.Connection, source: str, prefix: str, seen: set[str],
+                 since: str | None = None) -> list[sqlite3.Row]:
+    """Open jobs of one feed/board that a fetch did not return. With `since`, only jobs posted after it
+    (the part of a newest-first feed the fetch actually covered); jobs without a date are then left alone."""
+    rows = conn.execute(
+        f"SELECT * FROM jobs WHERE source=? AND substr(external_id, 1, ?)=? AND {OPEN}",
+        (source, len(prefix), prefix)).fetchall()
+    out = [r for r in rows if r["external_id"] not in seen]
+    if since is not None:
+        floor = _parse_dt(since)
+        if floor is None:
+            return []
+        out = [r for r in out if (p := _parse_dt(r["posted_at"])) is not None and p > floor]
+    return out
+
+
+def close_expired(conn: sqlite3.Connection) -> int:
+    """Close jobs whose source-published closing date has passed."""
+    n = 0
+    now = datetime.now(timezone.utc)
+    for r in conn.execute(f"SELECT id, expires_at FROM jobs WHERE expires_at IS NOT NULL AND {OPEN}").fetchall():
+        when = _parse_dt(r["expires_at"])
+        if when is not None and len(r["expires_at"]) == 10:
+            when += timedelta(days=1)                      # a closing date means the end of that day
+        if when is not None and when < now:
+            n += close_job(conn, r["id"], f"Closing date passed ({r['expires_at'][:10]})")
+    return n
+
+
 def purge_stale(conn: sqlite3.Connection, days: int = 45) -> int:
     cur = conn.execute(
-        "DELETE FROM jobs WHERE fetched_at < datetime('now', ?) "
+        "DELETE FROM jobs WHERE (fetched_at < datetime('now', ?) OR closed_at IS NOT NULL) "
         "AND id NOT IN (SELECT job_id FROM applications) "
         "AND id NOT IN (SELECT job_id FROM tailored) "
         "AND id NOT IN (SELECT job_id FROM cover_letters)",

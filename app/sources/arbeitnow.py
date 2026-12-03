@@ -11,7 +11,7 @@ from ..config import Settings
 from ..geo import infer_countries, infer_work_mode
 from ..models import Job, Profile
 from ..textutil import html_to_text, safe_url
-from .base import iso_from_epoch, polite_sleep
+from .base import Coverage, FetchResult, iso_from_epoch, polite_sleep
 
 ENDPOINTS = {
     "arbeitnow": "https://www.arbeitnow.com/api/job-board-api",
@@ -62,15 +62,33 @@ def fetch(client: httpx.Client, profile: Profile, settings: Settings, source: st
           max_pages: int = 4) -> list[Job]:
     url = ENDPOINTS[source]
     jobs: list[Job] = []
+    seen: set[str] = set()
+    oldest = None
+    complete = False
     for page in range(1, max_pages + 1):
         resp = client.get(url, params={"page": page})
         resp.raise_for_status()
         items = (resp.json() or {}).get("data") or []
         if not items:
+            complete = True
             break
         for item in items:
+            seen.add(str(item.get("slug") or item.get("url")))
+            created = item.get("created_at")
+            if isinstance(created, (int, float)) and (oldest is None or created < oldest):
+                oldest = created
             job = parse_item(item, source)
             if job:
                 jobs.append(job)
+                seen.add(job.external_id)
         polite_sleep(1.0)
-    return jobs
+    # The API says it is ordered by created_at, but live pages are only roughly sorted (2026-12-03: 52 of
+    # 77 jobs missing from pages 1-4 were on pages 5-7). So a capped read closes nothing; jobs it no longer
+    # reaches inside its date span are re-checked one by one instead.
+    if complete:
+        cov = Coverage(source, seen)
+    elif oldest is not None:
+        cov = Coverage(source, seen, mode="verify", since=iso_from_epoch(oldest))
+    else:
+        return FetchResult(jobs)
+    return FetchResult(jobs, [cov])

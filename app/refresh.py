@@ -14,7 +14,7 @@ def main() -> int:
     summary = refresh_all(settings, force="--force" in sys.argv)
     for name, info in summary.items():
         print(f"{info['label']:<16} {info['status']:<8} "
-              f"{info.get('detail') or 'kept ' + str(info.get('kept')) + ', fits ' + str(info.get('fits'))}")
+              f"{info.get('detail') or 'kept ' + str(info.get('kept')) + ', fits ' + str(info.get('fits')) + ', closed ' + str(info.get('closed', 0))}")
     return 0
 
 

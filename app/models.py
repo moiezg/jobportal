@@ -70,6 +70,7 @@ class Job:
     match: int = 0                # 0 = no, 1 = fits, 2 = worth a look
     match_reason: str = ""
     applicants: int | None = None     # only sources that publish it (Reed)
+    expires_at: str | None = None     # closing date when the source publishes one
     id: int | None = None
 
     @property

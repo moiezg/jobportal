@@ -20,6 +20,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("COOKIE_SECURE", "0")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setenv("MAX_TAILORS_PER_DAY", "3")
+    monkeypatch.setenv("LIVENESS_CHECKS", "0")   # no "is it still open?" network checks unless a test opts in
     from app.config import LLM_PROVIDERS, get_settings
 
     # never let a real key from the developer's shell reach a provider during tests

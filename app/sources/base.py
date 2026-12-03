@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import httpx
@@ -12,6 +13,30 @@ from ..config import Settings
 
 class SourceSkipped(Exception):
     """Raised when a source is not configured or is rate-limited by design."""
+
+
+@dataclass
+class Coverage:
+    """What one successful fetch of a feed or company board actually re-checked.
+
+    mode "complete": the whole current listing was returned, so a stored job of this source (and board
+    prefix) that is missing from `seen` has been taken down. "window": a newest-first feed was read down
+    to `since`, so only missing jobs posted after `since` are gone. "verify": the listing was capped, so
+    missing jobs are only candidates for a one-by-one liveness check, never closed on absence alone.
+    """
+    source: str
+    seen: set[str]
+    prefix: str = ""
+    mode: str = "complete"
+    since: str | None = None
+
+
+class FetchResult(list):
+    """A list of jobs plus the Coverage of each feed/board it fully re-read (empty = reconcile nothing)."""
+
+    def __init__(self, jobs=(), coverage: list[Coverage] | None = None) -> None:
+        super().__init__(jobs)
+        self.coverage = coverage or []
 
 
 def make_client(settings: Settings) -> httpx.Client:

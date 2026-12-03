@@ -5,6 +5,19 @@
 <h1>{{ job.title }}</h1>
 <p class="meta">{{ job.company }} &middot; {{ job.location or 'location not stated' }} &middot;
   via {{ labels.get(job.source, job.source) }}{% if job.posted_at %} &middot; {{ job.posted_at|dt }}{% endif %}</p>
+{% if job.closed_at %}
+<section class="card closed-note">
+  <p><span class="pill closed">Closed</span> This job looks closed: {{ job.closed_reason or 'the source no longer lists it' }}
+    <span class="muted">(noticed {{ job.closed_at|ago }}).</span></p>
+  <p class="muted small">It is hidden from Browse jobs, the dashboard and Bulk apply; it stays here because you tracked or tailored it.</p>
+</section>
+{% else %}
+<form method="post" action="/jobs/{{ job.id }}/check" class="row small">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <span class="muted">{% if job.checked_at %}Still-open check {{ job.checked_at|ago }}: {{ job.check_note }}{% else %}Not checked yet.{% endif %}</span>
+  <button class="btn ghost sm" type="submit">Check if still open</button>
+</form>
+{% endif %}
 
 <section class="card">
   <h2>Does it fit?</h2>
