@@ -46,12 +46,11 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste as SECRET_KEY in .env (32+ chars)
-# set APP_PASSWORD in .env (12+ chars): it is the only thing protecting your data
 set -a; source .env; set +a
 COOKIE_SECURE=0 uvicorn app.main:create_app --factory --port 8000   # COOKIE_SECURE=0 only for http://localhost
 ```
 
-Open http://localhost:8000 and sign in. Then: **My profile** (fill it in, or paste a resume on **Resume** and
+Open http://localhost:8000 (no login page: it only answers on this computer; set `REQUIRE_LOGIN=1` + `APP_PASSWORD` when hosting). Then: **My profile** (fill it in, or paste a resume on **Resume** and
 use "Fill from my master resume"), **AI providers** (optional keys), **Browse jobs → Fetch new jobs**.
 CLI fetch (e.g. for cron): `python -m app.refresh [--force]`.
 

@@ -33,6 +33,7 @@ the whole repo (~150K tokens) will not fit in your context. `CLAUDE.md` has deep
 3. Never invent resume facts in code or prompts; tailoring may only reorder/rephrase the user's own facts.
 4. Never put personal data (names, contacts, employers, CVs) in tracked files; `CLAUDE.local.md`, `.env`, `data/` are gitignored.
 5. HTML: no inline `style=` or inline scripts (CSP). Use `app/static/style.css` / `app/static/app.js`.
-6. Commit with `type(scope): message`; never push without the user saying so.
+6. No login page locally (`REQUIRE_LOGIN=0`, loopback only). Never make login the default again.
+7. Commit with `type(scope): message`; never push without the user saying so.
 
 Next work: see `TASKS.md`.

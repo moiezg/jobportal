@@ -13,7 +13,27 @@ class NotAuthenticated(Exception):
     pass
 
 
+class NotLocal(Exception):
+    """No-login mode refuses requests that don't come from this computer."""
+
+
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def is_local(request: Request) -> bool:
+    """From this computer directly (not via a proxy, which could forward anyone)."""
+    host = request.client.host if request.client else ""
+    proxied = any(h in request.headers for h in ("x-forwarded-for", "forwarded", "x-real-ip"))
+    return host in _LOOPBACK and not proxied
+
+
 def require_login(request: Request) -> None:
+    settings = getattr(request.app.state, "settings", None)
+    if settings is not None and not settings.require_login:
+        if not is_local(request):
+            raise NotLocal()
+        request.session["auth"] = True        # your own computer: no login page
+        return
     if not request.session.get("auth"):
         raise NotAuthenticated()
 

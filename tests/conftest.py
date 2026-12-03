@@ -16,6 +16,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("SECRET_KEY", "x" * 40)
     monkeypatch.setenv("APP_PASSWORD", PASSWORD)
+    monkeypatch.setenv("REQUIRE_LOGIN", "1")   # most tests exercise the hosted (login) mode
     monkeypatch.setenv("COOKIE_SECURE", "0")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setenv("MAX_TAILORS_PER_DAY", "3")

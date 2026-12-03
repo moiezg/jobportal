@@ -51,6 +51,9 @@ class Settings:
     auto_refresh_hours: int
     llm_chain: tuple[str, ...] = LLM_PROVIDERS
     llm: dict = field(default_factory=dict)
+    # Off by default: single-user app on your own computer, no login page. Requests from other machines
+    # are refused instead. Set REQUIRE_LOGIN=1 only when hosting it somewhere others could reach.
+    require_login: bool = False
 
 
 def get_settings() -> Settings:
@@ -69,6 +72,7 @@ def get_settings() -> Settings:
         auto_refresh_hours=_int("AUTO_REFRESH_HOURS", 0),
         llm_chain=_chain(),
         llm=_llm_env(),
+        require_login=os.environ.get("REQUIRE_LOGIN", "0") == "1",
     )
 
 
@@ -77,7 +81,7 @@ def validate_for_serving(s: Settings) -> None:
     problems = []
     if len(s.secret_key) < 32:
         problems.append("SECRET_KEY must be set to a random string of at least 32 characters")
-    if len(s.app_password) < 12:
-        problems.append("APP_PASSWORD must be set and at least 12 characters long")
+    if s.require_login and len(s.app_password) < 12:
+        problems.append("REQUIRE_LOGIN=1 needs APP_PASSWORD set to at least 12 characters")
     if problems:
         raise RuntimeError("Invalid configuration: " + "; ".join(problems))

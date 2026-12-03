@@ -30,10 +30,12 @@
     <a class="nav {% if path.startswith('/profile') %}on{% endif %}" href="/profile">{{ icon("rules") }}Job rules</a>
     <a class="nav {% if path.startswith('/ai') %}on{% endif %}" href="/ai">{{ icon("ai") }}AI providers</a>
     <div class="side-foot">
+      {% if require_login %}
       <form method="post" action="/logout">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="nav" type="submit">{{ icon("logout") }}Sign out</button>
       </form>
+      {% endif %}
     </div>
   </aside>
   <div class="main">

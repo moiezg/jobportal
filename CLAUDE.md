@@ -8,10 +8,10 @@ Private single-user job-search portal for a senior backend engineer in India. Bu
 - V1 scope (chosen by owner): job search + visa/relocation filter, resume tailoring, application tracker, UK sponsor register check. Hosted web app, Python, Claude API.
 
 ## Stack
-FastAPI + Jinja2 (server-rendered), SQLite (WAL, one connection per request), single-user password login with signed session cookie (HttpOnly, SameSite=Lax, Secure by default; `COOKIE_SECURE=0` for local http), CSRF tokens, in-memory login rate limiter, CSP with no inline styles. Tailoring via a provider fallback chain (`LLM_CHAIN`, default anthropic,openai,gemini,xai,deepseek,qwen,openrouter,groq,ollama_cloud,ollama): Claude through the Anthropic SDK (default `claude-sonnet-5-5`), the rest through one OpenAI-compatible httpx adapter, python-docx for DOCX export.
+FastAPI + Jinja2 (server-rendered), SQLite (WAL, one connection per request), no login page by default (`REQUIRE_LOGIN=0`: only loopback, non-proxied requests are served, others get 403; the owner asked for this repeatedly, never bring the login back as default), optional password login (`REQUIRE_LOGIN=1`, Dockerfile sets it) with signed session cookie (HttpOnly, SameSite=Lax, Secure by default; `COOKIE_SECURE=0` for local http), CSRF tokens, in-memory login rate limiter, CSP with no inline styles. Tailoring via a provider fallback chain (`LLM_CHAIN`, default anthropic,openai,gemini,xai,deepseek,qwen,openrouter,groq,ollama_cloud,ollama): Claude through the Anthropic SDK (default `claude-sonnet-5-5`), the rest through one OpenAI-compatible httpx adapter, python-docx for DOCX export.
 
 ## Layout
-- app/config.py: `Settings` from env at call time; `validate_for_serving` (SECRET_KEY >= 32 chars, APP_PASSWORD >= 12).
+- app/config.py: `Settings` from env at call time; `validate_for_serving` (SECRET_KEY >= 32 chars; APP_PASSWORD >= 12 only with REQUIRE_LOGIN=1).
 - app/models.py: `Profile` (title_keywords, exclude_keywords, home_cities, destination_countries = EU27+GB+AU+NZ, adzuna_countries, ats_boards), `Job`.
 - app/textutil.py: `html_to_text`, `safe_url` (http/https only).
 - app/geo.py: `infer_countries`, `infer_work_mode`, `infer_remote_scope`.
@@ -31,7 +31,7 @@ FastAPI + Jinja2 (server-rendered), SQLite (WAL, one connection per request), si
 - UI (Tsenta-inspired, 2026-12-03): sidebar shell in base.html (signed-out pages use block `auth_content`), `_icons.html` (inline-SVG `icon()` macro + `job_card()` pastel card macro with match ring), dashboard at `/` (top 4 matches, applications table with status chips, setup checklist), jobs page as card grid with chip filters (`data-autosubmit` via static/app.js). CSP forbids inline styles: use classes/SVG attributes only (a test asserts no `style=`). Filters `ago`, `hue`; sidebar counts via `nav` in `render()`. Static links carry `?v={{ asset_v }}` (hash of static/ at startup) so browsers never use a stale stylesheet: restart the server after editing static files. SVGs carry width/height/fill attributes so they stay small if CSS fails.
 - app/scoring.py: match % = rules base (fit 60 / maybe 40 / no 15) + skill overlap between the posting and your profile/resume (`SKILLS` vocabulary; `_PROSE` spellings only count when capitalised).
 - app/templates/*.html, app/static/style.css.
-- tests/: conftest.py (FakeClient, MASTER, TAILORED fixtures), test_heuristics.py, test_sources.py, test_tailor_and_docs.py, test_app.py, test_llm_fallback.py (conftest strips real provider keys from env). **231 tests pass**: `python -m pytest`.
+- tests/: conftest.py (FakeClient, MASTER, TAILORED fixtures), test_heuristics.py, test_sources.py, test_tailor_and_docs.py, test_app.py, test_llm_fallback.py (conftest strips real provider keys from env). **237 tests pass** (conftest sets REQUIRE_LOGIN=1; tests/test_no_login.py covers local mode): `python -m pytest`.
 - Dockerfile (`uvicorn app.main:create_app --factory ... --proxy-headers`), fly.toml (example, never run), .env.example, README.md.
 
 ## Run locally

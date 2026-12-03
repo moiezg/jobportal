@@ -13,14 +13,14 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import db
-from .auth import (LoginLimiter, NotAuthenticated, check_password, csrf_token, require_login,
+from .auth import (LoginLimiter, NotAuthenticated, NotLocal, check_password, csrf_token, require_login,
                    verify_csrf)
 from .config import Settings, get_settings, validate_for_serving
 from .diffview import role_diffs
@@ -120,6 +120,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates.env.globals["asset_v"] = hashlib.sha256(b"".join(
         f.read_bytes() for f in sorted((BASE / "static").iterdir()) if f.is_file())).hexdigest()[:10]
     templates.env.filters["dt"] = _dt
+    templates.env.globals["require_login"] = settings.require_login
     templates.env.filters["ago"] = _ago
     templates.env.filters["hue"] = _hue
 
@@ -145,6 +146,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(NotAuthenticated)
     async def _not_auth(request: Request, exc: NotAuthenticated):
         return RedirectResponse("/login", status_code=303)
+
+    @app.exception_handler(NotLocal)
+    async def _not_local(request: Request, exc: NotLocal):
+        return PlainTextResponse("This portal only answers on this computer (open http://localhost). "
+                                 "To host it for remote access, set REQUIRE_LOGIN=1 and APP_PASSWORD.",
+                                 status_code=403)
 
     # ---- helpers ---------------------------------------------------------------------
 
@@ -187,12 +194,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/login")
     def login_page(request: Request):
-        if request.session.get("auth"):
+        if request.session.get("auth") or not settings.require_login:
             return RedirectResponse("/", status_code=303)
         return render(request, "login.html")
 
     @app.post("/login", dependencies=[Depends(verify_csrf)])
     def login(request: Request, password: str = Form(default="")):
+        if not settings.require_login:
+            return RedirectResponse("/", status_code=303)
         ip = request.client.host if request.client else "unknown"
         limiter: LoginLimiter = app.state.limiter
         if limiter.blocked(ip):
@@ -210,7 +219,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/logout", dependencies=[Depends(verify_csrf)])
     def logout(request: Request):
         request.session.clear()
-        return RedirectResponse("/login", status_code=303)
+        return RedirectResponse("/login" if settings.require_login else "/", status_code=303)
 
     def _me(conn):
         return candidate_from_text(candidate.scoring_facts(conn))
