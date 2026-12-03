@@ -6,6 +6,11 @@ profile, tailors your resume and cover letter per job, and tracks your applicati
 backend engineer in India targeting India (remote / Bangalore) and EU, UK, Australia, NZ roles with visa
 sponsorship or relocation, but every rule is editable.
 
+🎯 **Fun fact**: The job sources use **real public APIs** (Adzuna, Himalayas, Remotive, etc.) — no fragile web
+scraping. That means stable responses, rate‑limit-friendly calls, and the data you see is exactly what the
+providers publish. The only "scraping" is the tiny HTML fetch for Greenhouse/Lever career boards, and even
+those are behind official APIs or carefully limited to a few pages.
+
 ## Features
 
 - **Job sources** (public APIs and feeds only; no scraping): Arbeitnow (+ UK), Remotive, Remote OK,
