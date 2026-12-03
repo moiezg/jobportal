@@ -6,6 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+set -a
+source .env
+set +a
 RUN=1; TESTS=1; DATA=""; PORT="${PORT:-8000}"
 for arg in "$@"; do
   case "$arg" in
