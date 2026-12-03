@@ -17,7 +17,11 @@
 
 {#- tiny "ATS 54→82 · 1 gap" link to the latest tailored resume of a job; m = gapfix.minis() entry -#}
 {%- macro gap_pill(m) -%}
+{%- if m.shared -%}
 <a class="gapmini" href="/tailored/{{ m.tid }}#gapfix" title="Your tailored resume: posting keywords shown before ({{ m.before }}%) and after ({{ m.after }}%) tailoring; {{ m.gaps }} requirement{{ '' if m.gaps == 1 else 's' }} still a gap">ATS {{ m.before }}&rarr;{{ m.after }}{% if m.gaps %} &middot; {{ m.gaps }} gap{{ '' if m.gaps == 1 else 's' }}{% endif %}</a>
+{%- else -%}
+<a class="gapmini none" href="/tailored/{{ m.tid }}#gapfix" title="None of the posting's {{ m.total }} keywords are in your profile, so tailoring can't raise the keyword match">No shared keywords ({{ m.total }} gap{{ '' if m.total == 1 else 's' }})</a>
+{%- endif -%}
 {%- endmacro -%}
 
 {#- the pastel job card used on the dashboard and the jobs page -#}

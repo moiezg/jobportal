@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 
-from .ats_score import _IGNORE, _NAMED, _present, ats_check, flatten
+from .ats_score import _present, ats_check, flatten, named_terms
 from .diffview import KEPT, REWRITTEN, _company_key, _norm, _similar
 from .scoring import skills_in
 from .synonyms import GENERIC, evidence, generic_terms_in, literal
@@ -73,9 +73,8 @@ def terms_of(requirement: str) -> list[str]:
         if g.lower() not in low:
             terms.append(g)
             low.add(g.lower())
-    for m in _NAMED.finditer(requirement):
-        w = m.group(0)
-        if w not in _IGNORE and w.lower() not in low and not skills_in(w):
+    for w in named_terms(requirement):
+        if w.lower() not in low:
             terms.append(w)
             low.add(w.lower())
     return terms
@@ -201,17 +200,25 @@ def _numbers(before: dict, after: dict, reqs: list[dict]) -> dict:
     total = sum(len(v) for v in seg.values())
     shown_before = len(seg["shown"]) + sum(1 for k in seg["hidden"] if _key(k) in {_key(x) for x in before["present"]})
     gaps = (sum(1 for r in reqs if r.get("status") == "gap") if reqs else len(seg["missing"]))
-    return {"seg": seg, "total": total, "before": _pct(shown_before, total),
+    return {"seg": seg, "total": total, "shared": total - len(seg["missing"]), "before": _pct(shown_before, total),
             "after": _pct(len(seg["shown"]) + len(seg["now_shown"]), total), "gaps": gaps}
+
+
+def added_since(seg: dict, notes: dict) -> list[str]:
+    """Hidden keywords the profile didn't have when this resume was made (the local engine listed them as gaps):
+    the resume is older than the profile, not worse than it. Tailoring again will show them."""
+    then_gaps = {str(g) for g in (notes or {}).get("gaps") or []}
+    return [k for k in seg["hidden"] if f"{k} is asked for in the posting" in then_gaps]
 
 
 def mini(profile: dict, master_text: str, tailored: dict, notes: dict, job_title: str, job_text: str,
          profile_text: str) -> dict:
-    """Just the numbers for the pill on job cards: {before, after, gaps}."""
+    """Just the numbers for the pill on job cards: {before, after, gaps, total, shared}. shared = posting keywords
+    you have at all; with none, before/after are 0 by definition and the pill says so instead of 'ATS 0->0'."""
     b = ats_check(before_resume(profile, master_text), job_title, job_text, profile_text)
     a = ats_check(tailored, job_title, job_text, profile_text)
     n = _numbers(b, a, (notes or {}).get("requirements") or [])
-    return {"before": n["before"], "after": n["after"], "gaps": n["gaps"]}
+    return {k: n[k] for k in ("before", "after", "gaps", "total", "shared")}
 
 
 def gap_fix(profile: dict, master_text: str, tailored: dict, notes: dict, job_title: str, job_text: str,
@@ -223,6 +230,7 @@ def gap_fix(profile: dict, master_text: str, tailored: dict, notes: dict, job_ti
     n = _numbers(b, a, reqs)
     rows, more, source = requirement_rows(reqs, n["seg"], flatten(before_res), flatten(tailored), profile_text, diffs)
     return dict(n, rows=rows, more_rows=more, source=source, counts=change_counts(profile, tailored, diffs),
+                added_since=added_since(n["seg"], notes),
                 bar=bar_segments(n["seg"]), basis="saved profile" if before_res.get("experience") else "master resume")
 
 
@@ -280,5 +288,6 @@ def minis(conn, jobs) -> dict[int, dict]:
             hit = _MINI_CACHE[key] = dict(mini(profile, master, json.loads(r["resume_json"]),
                                                json.loads(r["notes_json"] or "{}"), job["title"],
                                                job["description"] or "", facts), tid=r["id"])
-        out[r["job_id"]] = hit
+        if hit["total"]:                     # nothing measurable in the posting: no pill at all
+            out[r["job_id"]] = hit
     return out

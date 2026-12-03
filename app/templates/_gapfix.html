@@ -28,7 +28,7 @@
     <div class="gf-what">
       <b>ATS keyword match</b>
       <span class="muted small">{{ gap.seg.shown|length + gap.seg.now_shown|length }} of {{ gap.total }} keywords from the posting appear in this resume
-        {%- if gap.after > gap.before %} (up {{ gap.after - gap.before }} points){% elif gap.after < gap.before %} (down {{ gap.before - gap.after }}: some you have were left out, marked "in profile, not shown"){% endif %}.</span>
+        {%- if gap.after > gap.before %} (up {{ gap.after - gap.before }} points){% elif gap.after < gap.before and gap.added_since %} (down {{ gap.before - gap.after }}: your profile gained {{ gap.added_since|join(', ') }} after this resume was made){% elif gap.after < gap.before %} (down {{ gap.before - gap.after }}: some you have were left out, marked "in profile, not shown"){% endif %}.</span>
     </div>
   </div>
 
@@ -46,6 +46,7 @@
     </ul>
     {% if gap.seg.now_shown %}<p class="small gf-list"><span class="muted">Now shown:</span> {% for k in gap.seg.now_shown %}<span class="tag gf-now">{{ k }}</span> {% endfor %}</p>{% endif %}
     {% if gap.seg.hidden %}<p class="small gf-list"><span class="muted">You have, not shown here:</span> {% for k in gap.seg.hidden %}<span class="tag gf-hid">{{ k }}</span> {% endfor %}</p>{% endif %}
+    {% if gap.added_since %}<p class="small gf-list gf-stale">Added to your profile after this resume was made: {{ gap.added_since|join(', ') }}. Tailor again to show {{ 'it' if gap.added_since|length == 1 else 'them' }}.</p>{% endif %}
     {% if gap.seg.missing %}<p class="small gf-list"><span class="muted">Not in your profile (not added):</span> {% for k in gap.seg.missing %}<span class="tag more">{{ k }}</span> {% endfor %}
       {% if fact_roles and ats and ats.missing %}<a class="small" href="#addfact">Actually used one of these?</a>{% endif %}</p>{% endif %}
   </div>

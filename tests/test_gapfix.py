@@ -104,7 +104,9 @@ def test_change_counters():
 def test_mini_matches_the_card():
     g, _ = _gap()
     m = gapfix.mini(PROFILE, "", TAILORED_RES, {}, TITLE, POSTING, FACTS)
-    assert m == {"before": g["before"], "after": g["after"], "gaps": g["gaps"]}
+    assert m == {"before": g["before"], "after": g["after"], "gaps": g["gaps"], "total": g["total"],
+                 "shared": g["shared"]}
+    assert 0 < m["shared"] <= m["total"]
 
 
 def test_card_renders_on_tailored_page_and_pill_on_job_lists(authed, app, settings):
@@ -117,6 +119,8 @@ def test_card_renders_on_tailored_page_and_pill_on_job_lists(authed, app, settin
                               bullets=["Built payment APIs handling 2M requests per day in Java and Spring Boot",
                                        "Cut p99 latency by 35% with Redis"])]
     app.state.llm_factory = lambda key: FakeClient(out)
+    with db.session(settings) as conn:
+        conn.execute("UPDATE jobs SET description=? WHERE id=1", (POSTING,))
     loc = post(authed, "/jobs/1/tailor", page="/jobs/1").headers["location"]
     page = authed.get(loc).text
     assert 'id="gapfix"' in page and "How this resume closes the gaps" in page
@@ -141,6 +145,14 @@ def test_minis_uses_one_query_for_the_page(settings):
         conn.set_trace_callback(calls.append)
         out = gapfix.minis(conn, jobs)
         conn.set_trace_callback(None)
+    assert out == {}                                           # the seed postings name no keywords: no pill
+    with db.session(settings) as conn:
+        conn.execute("UPDATE jobs SET description=?", (POSTING,))
+        jobs = conn.execute("SELECT * FROM jobs").fetchall()
+        calls = []
+        conn.set_trace_callback(calls.append)
+        out = gapfix.minis(conn, jobs)
+        conn.set_trace_callback(None)
     assert set(out) == {1, 2} and out[1]["tid"] == 2           # latest tailoring per job
     assert sum("FROM tailored" in c for c in calls) == 1
     assert gapfix.minis(conn, []) == {}
@@ -154,3 +166,30 @@ def test_card_renders_on_group_resume_page(authed, app, settings):
     loc = post(authed, "/groups/java-india/tailor", page="/groups").headers["location"]
     page = authed.get(loc).text
     assert 'id="gapfix"' in page and "ATS keyword match" in page and "style=" not in page
+
+
+EMBEDDED = ("MS/EHS: Embedded Software Engineer [CCS]_2026",
+            "Requirements: microcontrollers and ASIC bring-up for Brake and Steering SystemsThis team builds SW in CA.")
+
+
+def test_no_shared_keywords_pill_is_honest(authed, app, settings):
+    m = gapfix.mini(PROFILE, "", TAILORED_RES, {}, *EMBEDDED, FACTS)
+    assert m["shared"] == 0 and m["before"] == m["after"] == 0
+    assert m["total"] == m["gaps"] == 2                  # Microcontrollers, ASIC: no glued words or place codes
+    seed(settings)
+    post(authed, "/me", PROFILE_FORM, page="/me")
+    with db.session(settings) as conn:
+        conn.execute("UPDATE jobs SET title=?, description=? WHERE id=1", EMBEDDED)
+        conn.execute("INSERT INTO tailored(job_id, created_at, resume_json, notes_json, model, input_tokens, "
+                     "output_tokens) VALUES(1,?,?,?,?,0,0)", (db.now_iso(), json.dumps(TAILORED_RES), "{}", "m"))
+    page = authed.get("/jobs?show=all&min_match=0&view=cards").text
+    assert "No shared keywords (2 gaps)" in page and "ATS 0" not in page
+
+
+def test_keywords_added_to_the_profile_after_tailoring_are_named():
+    notes = {"gaps": ["Redis is asked for in the posting", "Go is asked for in the posting"]}
+    res = dict(TAILORED_RES, skills=[{"category": "Languages", "items": ["Java", "Spring Boot"]}])
+    diffs = role_diffs(PROFILE, res)
+    g = gapfix.gap_fix(PROFILE, "", res, notes, TITLE, POSTING, FACTS, diffs)
+    assert "Redis" in g["seg"]["hidden"] and g["added_since"] == ["Redis"]     # Go is still not in the profile
+    assert gapfix.gap_fix(PROFILE, "", res, {}, TITLE, POSTING, FACTS, diffs)["added_since"] == []

@@ -9,7 +9,8 @@ Nothing is rewritten or added, so the result cannot contain made-up facts. Steps
   * for roles abroad, add relocation / visa facts you stated to the headline;
   * make sure every posting keyword you have stays visible (ATS / recruiter searches match on words);
   * print the PDF and drop the least relevant bullets until it fits the page limit, never the only
-    bullet that carries one of those keywords if another bullet can go instead.
+    bullet or achievement that carries one of those keywords: if nothing else can go, the resume stays
+    longer and a note names the keywords that were kept.
 """
 from __future__ import annotations
 
@@ -142,6 +143,19 @@ def tailor_local(profile: dict, job_title: str, job_text: str, countries: list[s
     if r.get("key_achievements"):
         ach = sorted(r["key_achievements"], key=lambda a: -lens.score(f"{a.get('title')} {a.get('text')}"))
         r["key_achievements"] = ach[:ACHIEVEMENTS]
+        for a in ach[ACHIEVEMENTS:]:          # an achievement that alone shows a wanted keyword stays
+            shows = [k for k in wanted if not _has(k, flatten(r)) and _has(k, f"{a.get('title')} {a.get('text')}")]
+            if shows:
+                r["key_achievements"].append(a)
+                changes.append(f"Kept the achievement “{_short(str(a.get('title') or a.get('text')))}”:"
+                               f" it shows {', '.join(shows)}, which the posting asks for")
+
+    dropped = [s for s in sents if s not in r.get("summary", "")] if len(sents) > SUMMARY_SENTENCES else []
+    for s in dropped:                          # same for a summary sentence cut above
+        shows = [k for k in wanted if not _has(k, flatten(r)) and _has(k, s)]
+        if shows:
+            r["summary"] = " ".join(x for x in sents if x in r["summary"] or x == s)
+            changes.append(f"Kept a summary sentence that shows {', '.join(shows)}")
 
     mine = set()
     for group in r.get("skills") or []:
@@ -199,34 +213,43 @@ def _has(keyword: str, text: str) -> bool:
 
 def _sole_carrier(r: dict, i: int, j: int) -> bool:
     """Would dropping bullet j of role i make a protected posting keyword vanish from the resume?"""
+    return bool(_lost_if(r, ("experience", i, j)))
+
+
+def _lost_if(r: dict, where: tuple) -> list[str]:
+    """Protected posting keywords that would vanish from the resume if this bullet / achievement went."""
     keys = r.get("_ats_keywords") or []
-    bullet = r["experience"][i]["bullets"][j]
-    carried = [k for k in keys if _has(k, bullet)]
+    if where[0] == "experience":
+        item = r["experience"][where[1]]["bullets"][where[2]]
+    else:
+        a = r["key_achievements"][where[1]]
+        item = f"{a.get('title', '')} {a.get('text', '')}" if isinstance(a, dict) else str(a)
+    carried = [k for k in keys if _has(k, item)]
     if not carried:
-        return False
+        return []
     rest = copy.deepcopy(r)
-    rest["experience"][i]["bullets"].pop(j)
+    if where[0] == "experience":
+        rest["experience"][where[1]]["bullets"].pop(where[2])
+    else:
+        rest["key_achievements"].pop(where[1])
     text = flatten(rest)
-    return any(not _has(k, text) for k in carried)
+    return [k for k in carried if not _has(k, text)]
 
 
 def _drop_weakest(r: dict) -> str | None:
     """Remove the least relevant bullet, preferring older roles; never a role's last bullet, and never the
-    only bullet showing a posting keyword while another bullet can go instead."""
+    only bullet showing a posting keyword (fit_pages reports it instead when nothing else can go)."""
     best = None
     n = len(r["experience"])
-    for protect in (True, False):
-        for i, e in enumerate(r["experience"]):
-            if len(e.get("bullets") or []) <= 1:
+    for i, e in enumerate(r["experience"]):
+        if len(e.get("bullets") or []) <= 1:
+            continue
+        for j in range(len(e["bullets"]) - 1, -1, -1):        # weakest first: bullets are in relevance order
+            if _sole_carrier(r, i, j):
                 continue
-            for j in range(len(e["bullets"]) - 1, -1, -1):    # weakest first: bullets are in relevance order
-                if protect and _sole_carrier(r, i, j):
-                    continue
-                weight = e["_scores"][j] - 0.4 * (n - i)      # older roles give way first
-                if best is None or weight < best[0]:
-                    best = (weight, i, j)
-                break
-        if best is not None:
+            weight = e["_scores"][j] - 0.4 * (n - i)          # older roles give way first
+            if best is None or weight < best[0]:
+                best = (weight, i, j)
             break
     if best is None:
         return None
@@ -237,10 +260,43 @@ def _drop_weakest(r: dict) -> str | None:
     return e.get("company")
 
 
-def fit_pages(resume: dict, max_pages: int, render) -> tuple[dict, int, list[str]]:
-    """Trim until `render(resume) -> (pdf, pages)` fits. Returns (resume, pages, notes)."""
+def _drop_achievement(r: dict) -> bool:
+    """Drop the least relevant achievement (they are in relevance order) that isn't a keyword's only evidence."""
+    ach = r.get("key_achievements") or []
+    if len(ach) <= 2:
+        return False
+    for k in range(len(ach) - 1, -1, -1):
+        if not _lost_if(r, ("key_achievements", k)):
+            ach.pop(k)
+            return True
+    return False
+
+
+def _blocking_keywords(r: dict) -> list[str]:
+    """Keywords whose only evidence is a bullet / achievement that page fitting would otherwise have dropped."""
+    out: list[str] = []
+    for i, e in enumerate(r.get("experience") or []):
+        if len(e.get("bullets") or []) > 1:
+            for j in range(len(e["bullets"])):
+                out += [k for k in _lost_if(r, ("experience", i, j)) if k not in out]
+    if len(r.get("key_achievements") or []) > 2:
+        for k in range(len(r["key_achievements"])):
+            out += [x for x in _lost_if(r, ("key_achievements", k)) if x not in out]
+    return out
+
+
+def fit_pages(resume: dict, max_pages: int, render,
+              keywords: list[str] | None = None) -> tuple[dict, int, list[str]]:
+    """Trim until `render(resume) -> (pdf, pages)` fits. Returns (resume, pages, notes).
+
+    `keywords` (the posting's, e.g. for an AI result) are protected like the local engine's: the only bullet or
+    achievement showing one is never dropped; if the limit can't be met without that, the resume stays longer
+    and a note says why."""
     notes: list[str] = []
     r = copy.deepcopy(resume)
+    if keywords is not None and not r.get("_ats_keywords"):
+        text = flatten(r)
+        r["_ats_keywords"] = [k for k in keywords if _has(k, text)]
     for e in r.get("experience") or []:           # AI results and edited resumes carry no (or stale) scores
         n = len(e.get("bullets") or [])
         e["_scores"] = (list(e.get("_scores") or []) + [0.0] * n)[:n]
@@ -249,10 +305,8 @@ def fit_pages(resume: dict, max_pages: int, render) -> tuple[dict, int, list[str
     while pages > max_pages and tries < 25:
         tries += 1
         company = _drop_weakest(r)
-        if company is None:
-            if len(r.get("key_achievements") or []) > 2:
-                r["key_achievements"].pop()
-            elif r.get("publications"):
+        if company is None and not _drop_achievement(r):
+            if r.get("publications"):
                 r["publications"] = []
                 notes.append("Dropped publications to fit the page limit")
             else:
@@ -261,6 +315,11 @@ def fit_pages(resume: dict, max_pages: int, render) -> tuple[dict, int, list[str
     if tries:
         notes.append(f"Trimmed the least relevant bullets to fit {max_pages} page{'s' if max_pages > 1 else ''}"
                      f" ({pages} now)")
+    if pages > max_pages:
+        kept = _blocking_keywords(r)
+        if kept:
+            notes.append(f"Kept the only bullets showing {', '.join(kept[:6])} (the posting asks for them), so "
+                         f"this runs to {pages} pages instead of {max_pages}")
     return _clean(r), pages, notes
 
 

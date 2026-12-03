@@ -22,7 +22,14 @@ _NAMED = re.compile(r"\b(?:[A-Z]{2,6}\d?|[A-Z][a-z]+(?:[A-Z][a-z0-9]+)+|[a-z]+[A
 _IGNORE = {"API", "APIs", "AND", "THE", "YOU", "OUR", "WE", "CV", "US", "UK", "EU", "USA", "EMEA", "APAC", "LATAM",
            "IT", "HR", "OR", "TO", "IN", "AN", "OF", "ON", "AT", "BY", "AS", "IS", "BE", "DO", "IF", "NO", "FAQ",
            "CEO", "CTO", "CFO", "VP", "PTO", "OKR", "OKRs", "TBD", "ASAP", "ETA", "FTE", "EOD", "AM", "PM",
-           "GMT", "CET", "EST", "PST", "IST", "UTC", "ETC", "INC", "LTD", "LLC", "PhD", "BSc", "MSc", "BS", "MS"}
+           "GMT", "CET", "EST", "PST", "IST", "UTC", "ETC", "INC", "LTD", "LLC", "PhD", "BSc", "MSc", "BS", "MS",
+           "MIT", "EEO", "WFH", "YOUR", "CLASS", "III", "LinkedIn"}
+# two capitals are mostly places (CA, NY, DE) or halves of a listed skill (CI, CD); these few are real terms
+_TWO_LETTER_KEEP = {"AI", "ML", "UI", "UX", "QA", "OS", "JS", "DB", "BI", "AR", "VR"}
+# "Systems</p><p>This team..." reaches us as "SystemsThis": a CamelCase word whose part is one of these is glue
+_GLUE = {"this", "the", "that", "these", "we", "you", "our", "your", "they", "it", "in", "as", "if", "with", "for",
+         "and", "are", "is", "at", "to", "what", "who", "how", "join", "about", "responsibilities", "requirements",
+         "qualifications", "benefits", "description", "overview", "skills", "experience", "apply", "location"}
 _TITLE_STOP = {"senior", "sr", "junior", "jr", "staff", "principal", "lead", "ii", "iii", "iv", "i", "the", "and", "of",
                "for", "with", "remote", "hybrid", "onsite", "full", "time", "part", "contract", "m", "f", "d", "w",
                "india", "bangalore", "bengaluru", "london", "berlin", "amsterdam", "team", "level"}
@@ -63,15 +70,29 @@ def posting_keywords(job_title: str, job_text: str) -> list[str]:
     for line in re.split(r"[\n•·;]+", text):
         if not _REQ_LINE.search(line):
             continue
-        for m in _NAMED.finditer(line):
-            word = m.group(0)
-            if word in _IGNORE or word.lower() in have or len(word) < 2:
-                continue
-            if skills_in(word):                       # an alias of a skill already listed
+        for word in named_terms(line):
+            if word.lower() in have:
                 continue
             have.add(word.lower())
             keys.append(word)
     return keys[:30]
+
+
+def named_terms(text: str) -> list[str]:
+    """Named things in a line (acronyms, CamelCase tools) that aren't known skills, minus noise: ignored words,
+    two-letter codes (places, halves of 'CI/CD') unless a known term, and glued words like 'SystemsThis'."""
+    out = []
+    for m in _NAMED.finditer(text or ""):
+        word = m.group(0)
+        parts = re.split(r"(?<=[a-z])(?=[A-Z])", word)
+        if len(parts) > 1 and any(p.lower() in _GLUE for p in parts):
+            continue                                  # its parts are ordinary words: nothing named here
+        if word in _IGNORE or len(word) < 2 or (len(word) == 2 and word.isupper() and word not in _TWO_LETTER_KEEP):
+            continue
+        if skills_in(word):                           # an alias of a skill already listed
+            continue
+        out.append(word)
+    return out
 
 
 def _present(keyword: str, text: str, text_skills: set[str]) -> bool:

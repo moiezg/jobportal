@@ -28,7 +28,7 @@ from .docgen import build_cover_docx, build_docx, safe_filename
 from .pdfgen import ATS_TEMPLATE, PdfError, build_cover_pdf, build_pdf
 from .local_cover import write_local_cover
 from . import candidate, gapfix, groups, liveness, llm
-from .ats_score import ats_check
+from .ats_score import ats_check, posting_keywords
 from .llm import chain, not_configured
 from .bullet_tailor import tailor_bullets
 from .local_tailor import _clean as local_clean, fit_pages, headline_for, tailor_local
@@ -798,7 +798,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result.resume["headline"] = headline
             result.changes = list(result.changes) + ["Added your relocation facts to the headline"]
         try:                                       # hold the PDF to the page limit when Chrome is available
-            result.resume, _, fit_notes = fit_pages(result.resume, _max_pages(conn), build_pdf)
+            result.resume, _, fit_notes = fit_pages(result.resume, _max_pages(conn), build_pdf,
+                                                    posting_keywords(job["title"], job["description"] or ""))
             result.changes = list(result.changes) + fit_notes
         except PdfError:
             result.resume = local_clean(result.resume)     # drop the engine's internal scoring keys
