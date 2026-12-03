@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Tailored resume - Job Portal{% endblock %}
+{% block content %}
+{% if group %}
+<p><a href="/groups">&larr; Bulk apply</a></p>
+<div class="row between">
+  <h1>One resume for {{ group.size }} jobs: {{ group.name }}</h1>
+  <div class="row"><a class="btn" href="/groups/resume/{{ t.id }}/download.pdf" title="Designed two-column version: best for emailing a person">Download PDF</a>
+    <a class="btn ghost" href="/groups/resume/{{ t.id }}/download.pdf?ats=1" title="One column in strict reading order: best for uploading to job portals">PDF for job portals (ATS-safe)</a>
+    <a class="btn ghost" href="/groups/resume/{{ t.id }}/download.docx">DOCX</a></div>
+</div>
+<section class="card">
+  <h2>Use it for these postings</h2>
+  <ul class="plain">{% for j in group.jobs %}<li><a href="/jobs/{{ j.id }}">{{ j.title }}</a> &middot; {{ j.company }}
+    &middot; <a href="{{ j.url }}" target="_blank" rel="noopener noreferrer">Apply on their site</a></li>{% endfor %}</ul>
+</section>
+{% else %}
+<p><a href="/jobs/{{ t.jid }}">&larr; {{ t.job_title }} at {{ t.job_company }}</a></p>
+<div class="row between">
+  <h1>Tailored resume</h1>
+  <div class="row"><a class="btn" href="/tailored/{{ t.id }}/download.pdf" title="Designed two-column version: best for emailing a person">Download PDF</a>
+    <a class="btn ghost" href="/tailored/{{ t.id }}/download.pdf?ats=1" title="One column in strict reading order: best for uploading to job portals">PDF for job portals (ATS-safe)</a>
+    <a class="btn ghost" href="/tailored/{{ t.id }}/download.docx">DOCX</a></div>
+</div>
+{% endif %}
+
+{% set preview_url = ('/groups/resume/' if group else '/tailored/') ~ t.id ~ '/preview.pdf' %}
+<section class="card">
+  <div class="row between">
+    <h2>Preview: exactly what the PDF looks like</h2>
+    <a class="small" href="{{ preview_url }}" target="_blank" rel="noopener">Open the PDF in a new tab</a>
+  </div>
+  <iframe class="pdf-frame" src="{{ preview_url }}" title="Resume PDF preview">
+    <p>Your browser can't show the PDF here. <a href="{{ preview_url }}" target="_blank" rel="noopener">Open the PDF</a>.</p>
+  </iframe>
+  <p class="muted small">Generated from the text below each time; nothing is stored as a file.</p>
+</section>
+
+{% if notes.warnings %}
+<section class="card warnbox">
+  <h2>Check these before you send it</h2>
+  <p>These items appear in the tailored resume but not in your master resume. Remove anything that is not true.</p>
+  <ul>{% for w in notes.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</section>
+{% else %}
+<section class="card goodbox"><p>No numbers, tools or employers were found that are missing from your master resume.
+Still read it through once.</p></section>
+{% endif %}
+
+{% if ats %}
+<section class="card ats">
+  <div class="row between">
+    <h2>ATS check: {{ ats.score }}/100</h2>
+    <span class="jflag chance {{ 'high' if ats.score >= 75 else ('medium' if ats.score >= 55 else 'low') }}">{{ 'Strong' if ats.score >= 75 else ('Fair' if ats.score >= 55 else 'Weak') }} keyword match</span>
+  </div>
+  <p class="muted small">Estimates how this resume matches the posting the way recruiter searches and ATS filters work
+    (keywords, title, standard sections, contact, length). It is not the employer's actual score.</p>
+  <p class="small">{% for name, v in ats.parts.items() %}<span class="tag">{{ name }} {{ v }}</span> {% endfor %}
+    {% if ats.penalty %}<span class="tag">Stuffing −{{ ats.penalty }}</span>{% endif %}
+    <span class="muted">· {{ ats.words }} words, about {{ ats.pages }} pages of text</span></p>
+  {% if ats.present %}<p class="small"><strong>In this resume:</strong>
+    {% for k in ats.present %}<span class="tag mine">{{ k }}</span> {% endfor %}</p>{% endif %}
+  {% if ats.not_shown %}<p class="small"><strong>You have these but this resume doesn't show them:</strong>
+    {% for k in ats.not_shown %}<span class="tag">{{ k }}</span> {% endfor %}</p>{% endif %}
+  {% if ats.missing %}<p class="small"><strong>Asked for, not in your profile (don't claim):</strong>
+    {% for k in ats.missing %}<span class="tag more">{{ k }}</span> {% endfor %}</p>
+    {% if fact_roles %}
+    <details class="factcap">
+      <summary class="small">Actually used one of these? Add where, and the next tailoring can use it</summary>
+      {% for k in ats.missing %}
+      <form method="post" action="/me/fact" class="factrow">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="keyword" value="{{ k }}">
+        <input type="hidden" name="back" value="{{ back }}">
+        <span class="small"><strong>I've used {{ k }}</strong> at</span>
+        <select name="role" aria-label="Role where you used {{ k }}">
+          {% for i, label in fact_roles %}<option value="{{ i }}">{{ label }}</option>{% endfor %}
+        </select>
+        <input type="text" name="fact" minlength="10" maxlength="400" required
+               placeholder="How / where? e.g. Used {{ k }} for … in the … service" aria-label="How you used {{ k }}">
+        <button class="btn sm" type="submit">Add</button>
+      </form>
+      {% endfor %}
+      <p class="muted small">Only add what's true: it is saved to that role's facts on My profile and your skills.</p>
+    </details>
+    {% endif %}
+  {% endif %}
+  {% if ats.fixes %}<p class="small"><strong>To raise it truthfully:</strong></p>
+    <ul class="small">{% for f in ats.fixes %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endif %}
+
+<div class="two">
+  <section class="card">
+    <h2>What changed</h2>
+    {% if notes.changes %}<ul>{% for c in notes.changes %}<li>{{ c }}</li>{% endfor %}</ul>{% else %}<p class="muted">Nothing reported.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Gaps vs the posting</h2>
+    {% if notes.gaps %}<ul>{% for g in notes.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% else %}<p class="muted">No gaps reported.</p>{% endif %}
+  </section>
+</div>
+
+<section class="card resume">
+  <h2 class="rname">{{ resume.name }}</h2>
+  {% if resume.headline %}<p class="center">{{ resume.headline }}</p>{% endif %}
+  {% if resume.contact %}<p class="center muted">{{ resume.contact|join('  |  ') }}</p>{% endif %}
+
+  {% if resume.summary %}<h3>Summary</h3><p>{{ resume.summary }}</p>{% endif %}
+
+  {% if resume.skills %}<h3>Skills</h3>
+    {% for s in resume.skills %}<p><strong>{{ s.category }}:</strong> {{ s['items']|join(', ') }}</p>{% endfor %}{% endif %}
+
+  {% if resume.experience %}<h3>Experience</h3>
+    {% for e in resume.experience %}
+      <p class="role"><strong>{{ e.title }}</strong> - {{ e.company }}{% if e.location %}, {{ e.location }}{% endif %}
+        {% if e.dates %}<em>({{ e.dates }})</em>{% endif %}</p>
+      <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+    {% endfor %}{% endif %}
+
+  {% if resume.projects %}<h3>Projects</h3>
+    {% for p in resume.projects %}<p><strong>{{ p.name }}</strong></p>
+      <ul>{% for b in p.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endfor %}{% endif %}
+
+  {% if resume.education %}<h3>Education</h3>
+    {% for ed in resume.education %}<p><strong>{{ ed.degree }}</strong> - {{ ed.institution }}
+      {% if ed.dates %}<em>({{ ed.dates }})</em>{% endif %}{% if ed.details %}<br>{{ ed.details }}{% endif %}</p>{% endfor %}{% endif %}
+
+  {% if resume.certifications %}<h3>Certifications</h3>
+    <ul>{% for c in resume.certifications %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+  {% if resume.key_achievements %}<h3>Key achievements</h3>
+    <ul>{% for a in resume.key_achievements %}<li>{% if a.title %}<strong>{{ a.title }}</strong>: {% endif %}{{ a.text }}</li>{% endfor %}</ul>{% endif %}
+  {% if resume.publications %}<h3>Publications</h3>
+    <ul>{% for c in resume.publications %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+  {% if resume.languages %}<h3>Languages</h3><p>{{ resume.languages|join(' · ') }}</p>{% endif %}
+</section>
+<p class="muted">Generated with {{ t.model }} ({{ t.input_tokens }} input / {{ t.output_tokens }} output tokens).</p>
+{% if notes.fallbacks %}<p class="muted">Tried first: {{ notes.fallbacks|join("; ") }}.</p>{% endif %}
+
+{% if notes.requirements %}
+<section class="card" id="coverage">
+  <h2>Requirement coverage</h2>
+  <p class="muted small">The posting's most important requirements, as the AI read them, and where this resume shows them.</p>
+  <div class="table">
+    <table>
+      <thead><tr><th>Requirement</th><th>Status</th><th>Evidence in this resume</th></tr></thead>
+      <tbody>
+      {% for r in notes.requirements %}
+        <tr><td>{{ r.requirement }}</td>
+          <td><span class="pill cov-{{ r.status }}">{{ {'covered': 'Covered', 'partial': 'Partly', 'gap': 'Gap'}.get(r.status, r.status) }}</span></td>
+          <td class="small">{{ r.evidence if r.evidence and r.evidence != 'none' else '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if diffs %}
+<section class="card" id="before-after">
+  <h2>Before &rarr; after, role by role</h2>
+  <p class="muted small">Each bullet in this resume next to the closest bullet in your saved profile.
+    <strong>Rewritten</strong> = reworded from that bullet, <strong>New</strong> = built from that role's other facts or merged,
+    <strong>Removed</strong> = left out for this job. Check every Rewritten and New bullet is still true.</p>
+  {% for d in diffs %}
+  <details class="diffrole" {% if d.open %}open{% endif %}>
+    <summary><strong>{{ d.title }}</strong> | {{ d.company }} <span class="muted small">{{ d.dates }}</span>
+      <span class="muted small">&middot; {{ d.counts.Rewritten }} rewritten, {{ d.counts.New }} new, {{ d.counts.Kept }} kept,
+        {{ d.removed|length }} removed</span></summary>
+    {% if not d.matched_role %}<p class="flash error small">This employer is not in your saved profile. Check this role.</p>{% endif %}
+    <div class="diffgrid">
+      <div class="diffhead">In this resume</div><div class="diffhead">Your profile</div>
+      {% for row in d.rows %}
+        <div class="diffcell after"><span class="pill diff-{{ row.status|lower }}">{{ row.status }}</span> {{ row.after }}</div>
+        <div class="diffcell before">{% if row.before %}{{ row.before }}{% else %}<span class="muted">No single source bullet: check it is true for this role.</span>{% endif %}</div>
+      {% endfor %}
+    </div>
+    {% if d.removed %}
+    <p class="small"><strong>Removed for this job:</strong></p>
+    <ul class="small muted removed">{% for b in d.removed %}<li>{{ b }}</li>{% endfor %}</ul>
+    {% endif %}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

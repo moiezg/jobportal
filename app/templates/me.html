@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}My profile - Job Portal{% endblock %}
+{% block content %}
+<h1>My profile</h1>
+<p class="muted">
+  {% if source == "profile" %}Tailoring uses this profile as the only source of facts about you.
+  {% elif source == "resume" %}Tailoring currently uses your <a href="/resume">master resume</a>. Once this profile has at
+    least one job, it is used instead.
+  {% else %}Fill in this profile (or paste a <a href="/resume">master resume</a>) before tailoring.{% endif %}
+  The AI may only reorder, select and rephrase what is here; it never adds facts.
+</p>
+
+{% if draft %}
+<section class="card warnbox">
+  <h2>Review the imported draft</h2>
+  <p>The profile form below was filled in by {{ draft.model }}. Nothing is saved yet: check
+    every entry, fix anything wrong, then click <strong>Save profile</strong>.</p>
+  {% if draft.warnings %}
+  <p>These items are not in your master resume. Remove them unless they are true:</p>
+  <ul>{% for w in draft.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if draft.fallbacks %}<p class="muted">Tried first: {{ draft.fallbacks|join("; ") }}.</p>{% endif %}
+  <form method="post" action="/me/draft/discard" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="link" type="submit">Discard the draft and keep my saved profile</button>
+  </form>
+</section>
+{% elif has_resume and has_key %}
+<section class="card">
+  <h2>Fill from my master resume</h2>
+  <p class="muted">Uses your AI providers once to copy your <a href="/resume">master resume</a> into the form below,
+    word for word. You review the draft before anything is saved{% if has_profile %}; your saved profile stays
+    until you click Save profile{% endif %}.</p>
+  <form method="post" action="/me/import">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn" type="submit">Fill from my master resume</button>
+  </form>
+</section>
+{% elif not has_resume %}
+<p class="muted">Tip: paste your resume on the <a href="/resume">Resume page</a> and this page can fill the form for you.</p>
+{% else %}
+<p class="muted">Tip: add an <a href="/ai">AI provider</a> and this page can fill the form from your master resume.</p>
+{% endif %}
+
+<form method="post" action="/me/preferences" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <h2>Tailoring preferences</h2>
+  <p class="muted">Applied to every tailoring, on top of the instructions you type for a single job.</p>
+  {% if prefs_suggested %}<p class="flash">Pre-filled from your resumes and Job rules. Edit anything, add facts only you
+    know (e.g. your notice period), then press <strong>Save preferences</strong>. Nothing is used until you save.</p>{% endif %}
+
+  <label for="pref_headline">Target headline</label>
+  <input id="pref_headline" name="pref_headline" value="{{ prefs.headline }}" placeholder="e.g. Senior Backend Engineer">
+
+  <label for="emphasise">Always emphasise (where your experience supports it)</label>
+  <textarea id="emphasise" name="emphasise" rows="2" placeholder="e.g. payments, high-scale distributed systems, mentoring">{{ prefs.emphasise }}</textarea>
+
+  <label for="avoid">Never include</label>
+  <textarea id="avoid" name="avoid" rows="2" placeholder="e.g. my date of birth, the 2016 internship">{{ prefs.avoid }}</textarea>
+
+  <div class="two">
+    <div>
+      <label for="length">Length</label>
+      <select id="length" name="length">
+        <option value="" {% if not prefs.length %}selected{% endif %}>Let the AI decide (max two pages)</option>
+        <option value="1" {% if prefs.length == '1' %}selected{% endif %}>One page</option>
+        <option value="2" {% if prefs.length == '2' %}selected{% endif %}>Up to two pages</option>
+      </select>
+    </div>
+    <div>
+      <label for="english">Spelling</label>
+      <select id="english" name="english">
+        <option value="" {% if not prefs.english %}selected{% endif %}>As in my profile</option>
+        <option value="UK" {% if prefs.english == 'UK' %}selected{% endif %}>UK English (EU, UK, AU, NZ, India)</option>
+        <option value="US" {% if prefs.english == 'US' %}selected{% endif %}>US English</option>
+      </select>
+    </div>
+  </div>
+
+  <label for="dates">Dates</label>
+  <select id="dates" name="dates">
+    <option value="" {% if prefs.dates != 'years' %}selected{% endif %}>Month and year (Mar 2025 – Oct 2025)</option>
+    <option value="years" {% if prefs.dates == 'years' %}selected{% endif %}>Years only (2025)</option>
+  </select>
+
+  <label for="facts">Extra facts the resume may use (one per line)</label>
+  <textarea id="facts" name="facts" rows="3" placeholder="e.g. Notice period: 60 days&#10;Open to relocation to the EU, UK, Australia or New Zealand&#10;Needs visa sponsorship outside India">{{ prefs.facts }}</textarea>
+
+  <button class="btn" type="submit">Save preferences</button>
+</form>
+
+
+
+<form method="post" action="/me" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="row between"><h2>Profile</h2>
+    {% if has_profile %}<a class="btn ghost sm" href="/me/preview.pdf">Preview everything as a PDF</a>{% endif %}</div>
+
+  <div class="two">
+    <div>
+      <label for="name">Full name</label>
+      <input id="name" name="name" value="{{ p.name }}" autocomplete="name">
+    </div>
+    <div>
+      <label for="headline">Headline</label>
+      <input id="headline" name="headline" value="{{ p.headline }}" placeholder="e.g. Senior Backend Engineer">
+    </div>
+  </div>
+
+  <label for="contact">Contact details, one per line (email, phone, city, LinkedIn, GitHub)</label>
+  <textarea id="contact" name="contact" rows="3">{{ (p.contact or [])|join('\n') }}</textarea>
+
+  <label for="summary">Summary</label>
+  <textarea id="summary" name="summary" rows="3">{{ p.summary }}</textarea>
+
+  <label for="skills">Skills, one category per line: <code>Languages: Java, Kotlin, Go</code></label>
+  <textarea id="skills" name="skills" rows="4" class="mono">{{ skills_text }}</textarea>
+
+  <h3>Experience</h3>
+  <p class="muted">Most recent first. Fill a blank entry to add a job; clear every field of an entry to remove it.
+    Save to get more blank entries.</p>
+  {% for e in p.experience %}
+  <fieldset class="card">
+    <legend>{% if e %}{{ e.title }}{% if e.company %}, {{ e.company }}{% endif %}{% else %}New job{% endif %}</legend>
+    <div class="two">
+      <div><label for="exp-{{ loop.index0 }}-title">Job title</label>
+        <input id="exp-{{ loop.index0 }}-title" name="exp-{{ loop.index0 }}-title" value="{{ e.title }}"></div>
+      <div><label for="exp-{{ loop.index0 }}-company">Company</label>
+        <input id="exp-{{ loop.index0 }}-company" name="exp-{{ loop.index0 }}-company" value="{{ e.company }}"></div>
+      <div><label for="exp-{{ loop.index0 }}-location">Location</label>
+        <input id="exp-{{ loop.index0 }}-location" name="exp-{{ loop.index0 }}-location" value="{{ e.location }}"></div>
+      <div><label for="exp-{{ loop.index0 }}-dates">Dates</label>
+        <input id="exp-{{ loop.index0 }}-dates" name="exp-{{ loop.index0 }}-dates" value="{{ e.dates }}" placeholder="e.g. Jan 2021 - Present"></div>
+    </div>
+    <label for="exp-{{ loop.index0 }}-bullets">What you did and achieved, one per line (include numbers where you have them)</label>
+    <textarea id="exp-{{ loop.index0 }}-bullets" name="exp-{{ loop.index0 }}-bullets" rows="5">{{ (e.bullets or [])|join('\n') }}</textarea>
+    <label for="exp-{{ loop.index0 }}-extra">More facts about this role (used only when a job needs them), one per line</label>
+    <textarea id="exp-{{ loop.index0 }}-extra" name="exp-{{ loop.index0 }}-extra" rows="3"
+      placeholder="True things that didn't fit on your resume, e.g. Used Redis for idempotency keys on payment APIs">{{ (e.extra or [])|join('\n') }}</textarea>
+    <label><input type="checkbox" name="exp-{{ loop.index0 }}-hide" value="1" {% if e.hide %}checked{% endif %}>
+      Leave this job out of tailored resumes and cover letters (it stays here; nothing is changed or moved)</label>
+  </fieldset>
+  {% endfor %}
+
+  <h3>Projects (optional)</h3>
+  {% for pr in p.projects %}
+  <fieldset class="card">
+    <legend>{{ pr.name or "New project" }}</legend>
+    <label for="proj-{{ loop.index0 }}-name">Name</label>
+    <input id="proj-{{ loop.index0 }}-name" name="proj-{{ loop.index0 }}-name" value="{{ pr.name }}">
+    <label for="proj-{{ loop.index0 }}-bullets">Details, one per line</label>
+    <textarea id="proj-{{ loop.index0 }}-bullets" name="proj-{{ loop.index0 }}-bullets" rows="3">{{ (pr.bullets or [])|join('\n') }}</textarea>
+  </fieldset>
+  {% endfor %}
+
+  <h3>Education</h3>
+  {% for ed in p.education %}
+  <fieldset class="card">
+    <legend>{{ ed.degree or "New entry" }}</legend>
+    <div class="two">
+      <div><label for="edu-{{ loop.index0 }}-degree">Degree</label>
+        <input id="edu-{{ loop.index0 }}-degree" name="edu-{{ loop.index0 }}-degree" value="{{ ed.degree }}"></div>
+      <div><label for="edu-{{ loop.index0 }}-institution">Institution</label>
+        <input id="edu-{{ loop.index0 }}-institution" name="edu-{{ loop.index0 }}-institution" value="{{ ed.institution }}"></div>
+      <div><label for="edu-{{ loop.index0 }}-dates">Dates</label>
+        <input id="edu-{{ loop.index0 }}-dates" name="edu-{{ loop.index0 }}-dates" value="{{ ed.dates }}"></div>
+      <div><label for="edu-{{ loop.index0 }}-details">Details (optional)</label>
+        <input id="edu-{{ loop.index0 }}-details" name="edu-{{ loop.index0 }}-details" value="{{ ed.details }}"></div>
+    </div>
+  </fieldset>
+  {% endfor %}
+
+  <label for="key_achievements">Key achievements, one per line: <code>Title: what you did</code></label>
+  <textarea id="key_achievements" name="key_achievements" rows="5">{% for a in p.key_achievements or [] %}{% if a.title %}{{ a.title }}: {% endif %}{{ a.text }}
+{% endfor %}</textarea>
+
+  <label for="publications">Publications, one per line</label>
+  <textarea id="publications" name="publications" rows="2">{{ (p.publications or [])|join('\n') }}</textarea>
+
+  <label for="languages">Spoken languages, one per line</label>
+  <textarea id="languages" name="languages" rows="2" placeholder="English — Professional&#10;Hindi — Native">{{ (p.languages or [])|join('\n') }}</textarea>
+
+  <label for="certifications">Certifications, one per line</label>
+  <textarea id="certifications" name="certifications" rows="2">{{ (p.certifications or [])|join('\n') }}</textarea>
+
+  <button class="btn" type="submit">Save profile</button>
+</form>
+{% endblock %}

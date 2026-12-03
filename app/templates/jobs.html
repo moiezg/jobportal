@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon, job_card, job_rows %}
+{% block title %}Browse jobs - Job Portal{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Browse jobs</h1>
+    <p class="muted">{{ counts.fit or 0 }} fit your rules &middot; {{ counts.maybe or 0 }} worth a look &middot;
+      {{ counts.total or 0 }} stored{% if last %} &middot; fetched {{ last.at|ago }}{% endif %}
+      {% if not uk_loaded %} &middot; <a href="/profile">load the UK sponsor register</a>{% endif %}</p>
+  </div>
+  <form method="post" action="/refresh" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn flat" type="submit" {% if running %}disabled{% endif %}>{{ icon("refresh") }}
+      {% if running %}Fetching...{% else %}Fetch new jobs{% endif %}</button>
+  </form>
+</div>
+
+<form method="get" action="/jobs" class="filters" data-autosubmit>
+  {% if f.q %}<input type="hidden" name="q" value="{{ f.q }}">{% endif %}
+  <select name="show" class="chip" aria-label="Which jobs">
+    <option value="fit" {% if f.show == 'fit' %}selected{% endif %}>Fits my rules</option>
+    <option value="maybe" {% if f.show == 'maybe' %}selected{% endif %}>Fits + worth a look</option>
+    <option value="all" {% if f.show == 'all' %}selected{% endif %}>Everything stored</option>
+  </select>
+  <select name="mode" class="chip" aria-label="Workplace">
+    <option value="">Workplace</option>
+    {% for m in ['remote','hybrid','onsite','unknown'] %}<option value="{{ m }}" {% if f.mode == m %}selected{% endif %}>{{ m|capitalize }}</option>{% endfor %}
+  </select>
+  <select name="sponsorship" class="chip" aria-label="Sponsorship">
+    <option value="">Sponsorship</option>
+    {% for m in ['visa','relocation','both','none','unknown'] %}<option value="{{ m }}" {% if f.sponsorship == m %}selected{% endif %}>{{ {'both': 'Visa + relocation', 'none': 'Ruled out'}.get(m, m|capitalize) }}</option>{% endfor %}
+  </select>
+  <select name="country" class="chip" aria-label="Country">
+    <option value="">Any country</option>
+    <option value="india" {% if f.country == 'india' %}selected{% endif %}>India + worldwide remote ({{ india_n }})</option>
+    {% for code, name, n in country_opts %}<option value="{{ code }}" {% if f.country|upper == code %}selected{% endif %}>{{ name }} ({{ n }})</option>{% endfor %}
+  </select>
+  <select name="source" class="chip" aria-label="Source">
+    <option value="">Source</option>
+    {% for key, label in labels.items() %}<option value="{{ key }}" {% if f.source == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="sort" class="chip" aria-label="Sort">
+    <option value="new" {% if f.sort == 'new' %}selected{% endif %}>Newest first</option>
+    <option value="fit" {% if f.sort == 'fit' %}selected{% endif %}>Best fit first</option>
+  </select>
+  <label class="chip mm">Min match
+    <input type="range" name="min_match" min="0" max="100" step="5" value="{{ min_match }}" data-mm aria-label="Minimum match percent">
+    <output data-mm-out>{{ min_match }}%</output></label>
+  <button class="btn sm" type="submit">Apply</button>
+  {% if base_qs and base_qs != 'show=fit&sort=new' %}<a class="chip" href="/jobs">&times; Clear</a>{% endif %}
+  <span class="spacer"></span>
+  <span class="seg" role="group" aria-label="View">
+    <a class="chip {% if view == 'cards' %}on{% endif %}" href="/jobs?{{ base_qs }}{{ '&' if base_qs }}view=cards">Cards</a>
+    <a class="chip {% if view == 'list' %}on{% endif %}" href="/jobs?{{ base_qs }}{{ '&' if base_qs }}view=list">List</a>
+  </span>
+  {% if f.q %}<span class="muted small">Searching for "{{ f.q }}"</span>{% endif %}
+</form>
+{% if hidden %}
+<p class="muted small mm-note">Hiding {{ hidden }} job{{ 's' if hidden != 1 }} below {{ min_match }}% match &middot;
+  <a href="/jobs?{{ base_qs }}{{ '&' if base_qs }}min_match=0">Show all</a></p>
+{% elif min_match == 0 %}
+<p class="muted small mm-note">Showing every match % &middot; <a href="/jobs?{{ base_qs }}{{ '&' if base_qs }}min_match=60">Hide below 60%</a></p>
+{% endif %}
+
+{% if last and last.summary %}
+<details class="card">
+  <summary>Last fetch details</summary>
+  <ul class="plain">
+  {% for name, s in last.summary.items() %}
+    <li><strong>{{ s.label }}</strong>: {{ s.status }}
+      {% if s.status == 'ok' %}- {{ s.fetched }} fetched, {{ s.kept }} matched your role keywords, {{ s.fits }} fit{% endif %}
+      {% if s.detail %}- {{ s.detail }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+</details>
+{% endif %}
+
+{% if not jobs %}
+  <div class="card empty">No jobs here yet. Click <strong>Fetch new jobs</strong>, or widen the filters above.
+  Adzuna needs free API keys; Arbeitnow, Remotive and Remote OK work without any.</div>
+{% endif %}
+
+{% if view == 'list' %}
+  {% if jobs %}{{ job_rows(pairs, csrf_token, labels, has_resume, has_key) }}{% endif %}
+{% else %}
+<div class="grid">
+  {% for j in jobs %}{{ job_card(j, scores[loop.index0], loop.index0, csrf_token, labels) }}{% endfor %}
+</div>
+{% endif %}
+
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a class="btn ghost" href="/jobs?{{ base_qs }}&page={{ page - 1 }}">Previous</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }} ({{ total }} jobs)</span>
+  {% if page < pages %}<a class="btn ghost" href="/jobs?{{ base_qs }}&page={{ page + 1 }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

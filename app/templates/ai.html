@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}AI providers - Job Portal{% endblock %}
+{% block content %}
+<h1>AI providers</h1>
+<p class="muted">Used only for tailoring resumes. When you press Tailor, providers are tried in order until one works;
+a provider without a key is skipped, and a blank
+model means the best available one is picked for you. Values saved here override the server's <code>.env</code>.
+Keys are stored encrypted and never shown again, only their last 4 characters.</p>
+
+<section class="card">
+  <h2>Active order</h2>
+  {% if active %}
+    <p>{% for p in active %}{{ p.tag }}{% if not loop.last %} &rarr; {% endif %}{% endfor %}</p>
+  {% else %}
+    {% include "_no_ai.html" %}
+  {% endif %}
+</section>
+
+<form method="post" action="/ai" data-warn-unsaved>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <section class="card">
+    <label for="chain">Order to try (comma separated; providers left out are never used)</label>
+    <input id="chain" name="chain" class="mono" value="{{ chain_text }}" autocomplete="off">
+    <p class="muted">Names: {% for r in rows %}<code>{{ r.name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  </section>
+
+  {% for r in rows %}
+  <section class="card">
+    <h2>{{ r.label }} <span class="badge">{{ r.name }}</span>
+      {% if not r.in_chain %}<span class="badge">not in order</span>{% endif %}
+      {% if r.note %}<span class="badge">{{ r.note }}</span>{% endif %}</h2>
+    {% if r.name == "bedrock" %}<p class="muted small">Key: AWS console &rarr; Amazon Bedrock &rarr; API keys &rarr;
+      <a href="https://console.aws.amazon.com/bedrock/home#/api-keys/long-term/create" target="_blank" rel="noopener noreferrer">Generate a long-term key</a>.
+      Leave the model blank for <code>global.amazon.ergo-1.0</code>. Short-term keys only work in the region they were made in
+      (set the base URL to that region).</p>{% endif %}
+
+    <p>
+      {% if r.unreadable %}<strong>Saved keys can't be read (SECRET_KEY changed). Enter them again.</strong>
+      {% elif r.source == "app" %}{{ r.hints|length }} key{{ 's' if r.hints|length != 1 }} saved here ({{ r.hints|join(', ') }}).
+      {% elif r.source == "env" %}{{ r.hints|length }} key{{ 's' if r.hints|length != 1 }} from <code>.env</code> ({{ r.hints|join(', ') }}).
+      {% elif r.needs_key %}No key yet.
+      {% else %}No key needed.{% endif %}
+    </p>
+
+    <div class="two">
+      <div>
+        <label for="{{ r.name }}_keys">{% if r.needs_key %}API key(s){% else %}API key (optional){% endif %},
+          several separated by commas; blank keeps the current ones</label>
+        <input id="{{ r.name }}_keys" name="{{ r.name }}_keys" type="password" autocomplete="off" spellcheck="false">
+        {% if r.source == "app" or r.unreadable %}
+        <label><input type="checkbox" name="{{ r.name }}_clear" value="1"> Remove the keys saved here</label>
+        {% endif %}
+      </div>
+      <div>
+        <label for="{{ r.name }}_model">Model ID</label>
+        <input id="{{ r.name }}_model" name="{{ r.name }}_model" value="{{ r.model }}" autocomplete="off"
+               spellcheck="false" placeholder="{{ r.env_model or ('Leave blank to pick the best model automatically' if r.needs_key else 'Model name, e.g. from: ollama list') }}">
+      </div>
+    </div>
+    {% if r.test %}
+    <p class="small {% if r.test.ok %}muted{% endif %}">Last test {{ r.test.at|ago }}:
+      {% if r.test.ok %}key works, using <code>{{ r.test.model }}</code>{% if r.test.auto %} (automatic){% endif %}.
+      {% else %}<strong>{{ r.test.detail }}</strong>{% endif %}</p>
+    {% endif %}
+    <div class="row">
+      <button class="btn sm" type="submit">Save</button>
+      <button class="btn ghost sm" type="submit" name="test" value="{{ r.name }}">Save and test {{ r.label }}</button>
+    </div>
+    {% if r.name != "anthropic" %}
+    <label for="{{ r.name }}_base_url">Base URL (optional)</label>
+    <input id="{{ r.name }}_base_url" name="{{ r.name }}_base_url" value="{{ r.base_url }}" autocomplete="off"
+           spellcheck="false" placeholder="{{ r.default_url }}">
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  <button class="btn" type="submit">Save AI providers</button>
+</form>
+
+{% endblock %}

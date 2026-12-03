@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ r.name }}</title>
+<style>
+  /* ATS-safe variant: one column in strict reading order, so every parser reads header, summary, skills,
+     experience, education in sequence. Same content and colours as the designed two-column resume. */
+  @page { size: A4; margin: 12mm 14mm 12mm; }
+  @page :first { margin-top: 0; }
+  :root { --navy: #1d2b3a; --teal: #2ea397; --ink: #1f2328; --grey: #5b6470; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: Arial, "Liberation Sans", sans-serif; font-variant-ligatures: none;
+         font-feature-settings: "liga" 0, "clig" 0; color: var(--ink); font-size: 9.6pt; line-height: 1.4;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  header { background: var(--navy); color: #fff; padding: 7mm 6mm 5mm; margin: 6mm 0 0; }
+  header h1 { margin: 0; font-size: 22pt; font-weight: 700; }
+  header .headline { margin: 1.5mm 0 1mm; font-size: 10.5pt; color: #d7dee6; }
+  header .contact { font-size: 9pt; color: #44c2b3; }
+  h2 { font-size: 10.5pt; text-transform: uppercase; color: var(--teal); margin: 4.5mm 0 1.8mm; padding-bottom: 1mm;
+       border-bottom: 1.2px solid var(--teal); break-after: avoid; }
+  p { margin: 0 0 1.4mm; }
+  .job { margin-bottom: 2.4mm; }
+  .job-head { font-weight: 700; break-after: avoid; }
+  .job-head .co { color: var(--teal); }
+  .job-head .dates { font-weight: 400; color: var(--grey); }
+  ul { margin: 0.8mm 0 0; padding-left: 4.5mm; }
+  li { margin: 0 0 0.7mm; break-inside: avoid; }
+  .skills p { margin-bottom: 0.8mm; }
+  .skills b { font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ r.name }}</h1>
+  {% if r.headline %}<div class="headline">{{ r.headline }}</div>{% endif %}
+  {% if r.contact %}<div class="contact">{{ r.contact|join(' | ') }}</div>{% endif %}
+</header>
+
+{% if r.summary %}<h2>Professional Summary</h2><p>{{ r.summary }}</p>{% endif %}
+
+{% if r.skills %}<h2>Skills</h2>
+<div class="skills">{% for s in r.skills %}<p><b>{{ s.category }}:</b> {{ s['items']|join(', ') }}</p>{% endfor %}</div>
+{% endif %}
+
+{% if r.experience %}<h2>Professional Experience</h2>
+{% for e in r.experience %}
+<div class="job">
+  <div class="job-head">{{ e.title }}{% if e.company %} | <span class="co">{{ e.company }}</span>{% endif %}{% if e.location %} | {{ e.location }}{% endif %}{% if e.dates %} | <span class="dates">{{ e.dates }}</span>{% endif %}</div>
+  {% if e.bullets %}<ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if r.projects %}<h2>Projects</h2>
+{% for p in r.projects %}<div class="job"><div class="job-head">{{ p.name }}</div>
+<ul>{% for b in p.bullets %}<li>{{ b }}</li>{% endfor %}</ul></div>{% endfor %}
+{% endif %}
+
+{% if r.key_achievements %}<h2>Key Achievements</h2>
+<ul>{% for a in r.key_achievements %}<li>{% if a.title %}<b>{{ a.title }}:</b> {% endif %}{{ a.text }}</li>{% endfor %}</ul>
+{% endif %}
+
+{% if r.education %}<h2>Education</h2>
+{% for ed in r.education %}<p><b>{{ ed.degree }}</b>{% if ed.institution %} | {{ ed.institution }}{% endif %}{% if ed.dates %} | {{ ed.dates }}{% endif %}{% if ed.details %} | {{ ed.details }}{% endif %}</p>{% endfor %}
+{% endif %}
+
+{% if r.certifications %}<h2>Certifications</h2>{% for c in r.certifications %}<p>{{ c }}</p>{% endfor %}{% endif %}
+{% if r.languages %}<h2>Languages</h2><p>{{ r.languages|join(' | ') }}</p>{% endif %}
+{% if r.publications %}<h2>Publications</h2>{% for p in r.publications %}<p>{{ p }}</p>{% endfor %}{% endif %}
+</body>
+</html>

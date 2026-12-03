@@ -1,0 +1,108 @@
+{%- set ICONS = {
+  "dashboard": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  "search": '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  "tracker": '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/>',
+  "user": '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  "file": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  "rules": '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  "ai": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  "logout": '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>',
+  "refresh": '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>',
+  "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  "bookmark": '<path d="M6 4h12v17l-6-4-6 4z"/>',
+  "external": '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  "check": '<path d="m5 12 5 5 9-10"/>',
+} -%}
+{%- macro icon(name) -%}<svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ICONS[name]|safe }}</svg>{%- endmacro -%}
+
+{#- the pastel job card used on the dashboard and the jobs page -#}
+{%- macro job_card(j, s, i, csrf_token, labels) -%}
+<article class="jcard">
+  <a class="jtop p{{ i % 6 }}" href="/jobs/{{ j.id }}">
+    <div class="jhead">
+      <div class="jloc">{{ j.location or 'Location not stated' }}<small class="posted" title="{{ j.posted_at|dt }}">{% if j.posted_at %}Posted {{ j.posted_at|ago }}{% else %}Posted date unknown{% endif %}{% if j.applicants is not none %} · {{ j.applicants }} applicants{% endif %}</small></div>
+      {% if s.pct is none %}
+      <span class="jflag">{{ 'Fits your rules' if j.match == 1 else ('Worth a look' if j.match == 2 else 'Outside your rules') }}</span>
+      {% else %}
+      <div class="ring" title="Match: your rules plus how many of the posting's skills are in your profile">
+        <svg viewBox="0 0 36 36" width="56" height="56"><circle class="track" cx="18" cy="18" r="15.9" pathLength="100" fill="none" stroke="#d0d4da" stroke-width="3"/><circle class="val" cx="18" cy="18" r="15.9" pathLength="100" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="{{ s.pct }} 100"/></svg>
+        <b>{{ s.pct }}%<small>match</small></b>
+      </div>
+      {% endif %}
+    </div>
+    <div class="jflags">
+      {% if s.shortlist is not none %}<span class="jflag chance {{ s.label|lower }}" title="Estimated chance of being shortlisted (heuristic)">Shortlist {{ s.label|lower }} · {{ s.shortlist }}%</span>{% endif %}
+      {% if j.work_mode in ('remote', 'hybrid') %}<span class="jflag">{{ j.work_mode|capitalize }}</span>{% endif %}
+      {% if j.sponsorship == 'both' %}<span class="jflag">Visa + relocation</span>
+      {% elif j.sponsorship == 'visa' %}<span class="jflag">Visa sponsorship</span>
+      {% elif j.sponsorship == 'relocation' %}<span class="jflag">Relocation</span>{% endif %}
+      {% if j.uk_sponsor == 'licensed' %}<span class="jflag">UK sponsor</span>{% endif %}
+    </div>
+    <div class="jtitle">{{ j.title }}</div>
+    <div class="jtags">
+      {% for k in s.skills %}<span class="tag {% if k in s.matched %}mine{% endif %}">{{ k }}</span>{% endfor %}
+      {% if s.extra %}<span class="tag more">+{{ s.extra }}</span>{% endif %}
+    </div>
+    <span class="jarrow">{{ icon("arrow") }}</span>
+  </a>
+  <div class="jfoot">
+    <span class="av sm h{{ j.company|hue }}">{{ (j.company or '?')[:1]|upper }}</span>
+    <div class="jco"><b>{{ j.company }}</b><span>via {{ labels.get(j.source, j.source) }}</span></div>
+    {% if j.app_status %}<span class="tracked" title="In your tracker">{{ j.app_status|capitalize }}</span>
+    {% else %}
+    <form method="post" action="/jobs/{{ j.id }}/track" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="iconbtn" type="submit" title="Save to tracker" aria-label="Save to tracker">{{ icon("bookmark") }}</button>
+    </form>
+    {% endif %}
+    <a class="btn sm" href="{{ j.url }}" target="_blank" rel="noopener noreferrer">Apply</a>
+  </div>
+</article>
+{%- endmacro -%}
+
+{#- compact rows with actions, for the jobs list view and the dashboard; pairs = [(job, score), ...] -#}
+{%- macro job_rows(pairs, csrf_token, labels, has_resume, has_key) -%}
+<div class="table joblist">
+  <table>
+    <thead><tr><th>Job</th><th class="hide-sm">Location</th><th>Posted</th><th>Match</th><th>Shortlist</th>
+      <th class="hide-sm">Source</th><th class="right">Actions</th></tr></thead>
+    <tbody>
+    {% for j, s in pairs %}
+      <tr>
+        <td><a class="pos" href="/jobs/{{ j.id }}"><span class="av sm h{{ j.company|hue }}">{{ (j.company or '?')[:1]|upper }}</span>
+          <span><b>{{ j.title }}</b><span>{{ j.company }}</span></span></a></td>
+        <td class="hide-sm small">{{ j.location or 'Not stated' }}</td>
+        <td class="small nowrap" title="{{ j.posted_at|dt }}">{{ j.posted_at|ago if j.posted_at else 'Unknown' }}{% if j.applicants is not none %}<br><span class="muted">{{ j.applicants }} applicants</span>{% endif %}</td>
+        <td>{{ s.pct ~ '%' if s.pct is not none else '–' }}</td>
+        <td>{% if s.shortlist is not none %}<span class="jflag chance {{ s.label|lower }}">{{ s.shortlist }}%</span>{% else %}<span class="muted small">{{ 'Fits' if j.match == 1 else ('Maybe' if j.match == 2 else '–') }}</span>{% endif %}</td>
+        <td class="hide-sm small muted">{{ labels.get(j.source, j.source) }}</td>
+        <td class="right">
+          <div class="rowacts">
+            {% if has_resume %}
+            <form method="post" action="/jobs/{{ j.id }}/tailor-local" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn ghost sm" type="submit" title="Free: picks and reorders your own bullets">Quick tailor</button>
+            </form>
+            {% if has_key %}
+            <form method="post" action="/jobs/{{ j.id }}/tailor" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn ghost sm" type="submit">Tailor (AI)</button>
+            </form>
+            {% endif %}
+            {% endif %}
+            {% if j.app_status %}<span class="tracked" title="In your tracker">{{ j.app_status|capitalize }}</span>
+            {% else %}
+            <form method="post" action="/jobs/{{ j.id }}/track" class="inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="iconbtn" type="submit" title="Save to tracker" aria-label="Save to tracker">{{ icon("bookmark") }}</button>
+            </form>
+            {% endif %}
+            <a class="btn sm" href="{{ j.url }}" target="_blank" rel="noopener noreferrer">Apply</a>
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro -%}

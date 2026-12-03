@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon, job_card, job_rows %}
+{% block title %}Dashboard - Job Portal{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">{% if last %}Jobs last fetched {{ last.at|ago }}.{% else %}No jobs fetched yet.{% endif %}</p>
+  </div>
+  <form method="post" action="/refresh" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="/">
+    <button class="btn flat" type="submit" {% if running %}disabled{% endif %}>{{ icon("refresh") }}
+      {% if running %}Fetching...{% else %}Fetch new jobs{% endif %}</button>
+  </form>
+</div>
+
+<div class="section-head">
+  <h2>Your applications</h2>
+  <a class="btn ghost sm" href="/tracker">Open tracker</a>
+</div>
+<div class="chips">
+  <a class="chip {% if not status %}on{% endif %}" href="/">All <span class="n">{{ by_status.values()|sum }}</span></a>
+  {% for st in statuses %}
+  <a class="chip {% if status == st %}on{% endif %}" href="/?status={{ st }}">{{ st|capitalize }}
+    {% if by_status.get(st) %}<span class="n">{{ by_status[st] }}</span>{% endif %}</a>
+  {% endfor %}
+</div>
+<div class="table" id="applications">
+  {% if apps %}
+  <table>
+    <thead><tr><th>Position</th><th class="hide-sm">Resume</th><th>Status</th><th class="hide-sm">Applied</th>
+      <th class="right">Updated</th></tr></thead>
+    <tbody>
+    {% for a in apps %}
+      <tr>
+        <td><a class="pos" href="/jobs/{{ a.jid }}"><span class="av h{{ a.company|hue }}">{{ (a.company or '?')[:1]|upper }}</span>
+          <span><b>{{ a.company }}</b><span>{{ a.title }}</span></span></a></td>
+        <td class="hide-sm">{% if a.tailorings %}Tailored{% if a.tailorings > 1 %} &times;{{ a.tailorings }}{% endif %}{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+        <td><span class="pill {{ a.status }}">{{ a.status|capitalize }}</span></td>
+        <td class="hide-sm">{% if a.applied_on %}{{ a.applied_on|dt }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+        <td class="right muted">{{ a.updated_at|ago }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">{% if status %}Nothing with status "{{ status }}".{% else %}Nothing tracked yet. Use the bookmark on a job card to save it.{% endif %}</div>
+  {% endif %}
+</div>
+
+{% if not setup_done %}
+<section class="card">
+  <h2>Get set up</h2>
+  <div class="steps">
+    {% for title, hint, done, href in steps %}
+    <a class="step {% if done %}done{% endif %}" href="{{ href }}">
+      <span class="dot">{% if done %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>
+      <span><b>{{ title }}</b><span>{{ hint }}</span></span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="section-head">
+  <h2>Top job matches</h2>
+  <span class="muted small">{% if min_match %}{{ min_match }}%+ match &middot; {% endif %}<a href="/jobs?sort=fit">Browse jobs &rsaquo;</a></span>
+</div>
+{% if top %}
+<div class="grid four">
+  {% for j, s in top %}{{ job_card(j, s, loop.index0, csrf_token, labels) }}{% endfor %}
+</div>
+{% else %}
+<div class="card empty">No jobs fit your rules{% if min_match %} at {{ min_match }}%+ match{% endif %} yet. Fetch new jobs, loosen your <a href="/profile">job rules</a>{% if min_match %}, or <a href="/jobs?min_match=0">lower the match threshold</a>{% endif %}.</div>
+{% endif %}
+
+{% if more %}
+<div class="section-head">
+  <h2>More matches</h2>
+  <a href="/jobs?sort=fit&amp;view=list">See all in a list &rsaquo;</a>
+</div>
+{{ job_rows(more, csrf_token, labels, has_resume, has_key) }}
+{% endif %}
+
+{% endblock %}

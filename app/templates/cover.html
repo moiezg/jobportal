@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Cover letter - Job Portal{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Cover letter</h1>
+    <p class="muted">For <a href="/jobs/{{ c.jid }}">{{ c.job_title }} at {{ c.job_company }}</a> &middot; {{ c.created_at|dt }}</p>
+  </div>
+  <div class="row"><a class="btn flat" href="/cover/{{ c.id }}/download.pdf">Download PDF</a>
+    <a class="btn ghost flat" href="/cover/{{ c.id }}/download.docx">DOCX</a></div>
+</div>
+
+{% set preview_url = '/cover/' ~ c.id ~ '/preview.pdf' %}
+<section class="card">
+  <div class="row between">
+    <h2>Preview: exactly what the PDF looks like</h2>
+    <a class="small" href="{{ preview_url }}" target="_blank" rel="noopener">Open the PDF in a new tab</a>
+  </div>
+  <iframe class="pdf-frame" src="{{ preview_url }}" title="Cover letter PDF preview">
+    <p>Your browser can't show the PDF here. <a href="{{ preview_url }}" target="_blank" rel="noopener">Open the PDF</a>.</p>
+  </iframe>
+</section>
+
+{% if notes.warnings %}
+<section class="card warnbox">
+  <h2>Check these before you send it</h2>
+  <p>These items are in the letter but not in your profile or resume. Remove anything that is not true.</p>
+  <ul>{% for w in notes.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</section>
+{% else %}
+<section class="card goodbox"><p>No numbers, tools or employers were found that are missing from your profile or resume.</p></section>
+{% endif %}
+
+<section class="card resume">
+  <p>{{ letter.greeting }}</p>
+  {% for para in letter.paragraphs %}<p>{{ para }}</p>{% endfor %}
+  <p>{{ letter.closing }}</p>
+</section>
+
+{% if notes.gaps %}
+<section class="card">
+  <h2>Asked for in the posting, not shown in your profile</h2>
+  <ul>{% for g in notes.gaps %}<li>{{ g }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<details class="card">
+  <summary>Plain text to paste into an application form</summary>
+  <textarea rows="14" readonly aria-label="Cover letter text">{{ plain }}</textarea>
+</details>
+
+<p class="muted small">Written by {{ c.model }}{% if c.input_tokens %} ({{ c.input_tokens }} input / {{ c.output_tokens }} output tokens){% endif %}.
+  {% if notes.fallbacks %}Tried first: {{ notes.fallbacks|join("; ") }}.{% endif %}</p>
+{% endblock %}

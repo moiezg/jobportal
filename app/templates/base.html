@@ -1,0 +1,75 @@
+{% from "_icons.html" import icon %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Job Portal{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+  <script src="/static/app.js?v={{ asset_v }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+{% if request.session.get('auth') %}
+{% set path = request.url.path %}
+<body>
+<div class="shell">
+  <aside class="side">
+    <a href="/" class="logo"><span class="logo-mark">JP</span>Job Portal</a>
+    <div class="side-label">Job search</div>
+    <a class="nav {% if path == '/' %}on{% endif %}" href="/">{{ icon("dashboard") }}Dashboard</a>
+    <a class="nav {% if path.startswith('/jobs') %}on{% endif %}" href="/jobs">{{ icon("search") }}Browse jobs
+      {% if nav.fits %}<span class="count">{{ nav.fits }}</span>{% endif %}</a>
+    <a class="nav {% if path.startswith('/groups') %}on{% endif %}" href="/groups">{{ icon("dashboard") }}Bulk apply</a>
+    <a class="nav {% if path.startswith('/tracker') %}on{% endif %}" href="/tracker">{{ icon("tracker") }}Tracker
+      {% if nav.tracked %}<span class="count">{{ nav.tracked }}</span>{% endif %}</a>
+    <div class="side-label">You</div>
+    <a class="nav {% if path.startswith('/me') %}on{% endif %}" href="/me">{{ icon("user") }}My profile</a>
+    <a class="nav {% if path.startswith('/resume') or path.startswith('/tailored') %}on{% endif %}" href="/resume">{{ icon("file") }}Resume</a>
+    <div class="side-label">Settings</div>
+    <a class="nav {% if path.startswith('/profile') %}on{% endif %}" href="/profile">{{ icon("rules") }}Job rules</a>
+    <a class="nav {% if path.startswith('/ai') %}on{% endif %}" href="/ai">{{ icon("ai") }}AI providers</a>
+    <div class="side-foot">
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="nav" type="submit">{{ icon("logout") }}Sign out</button>
+      </form>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <form class="search" method="get" action="/jobs" role="search">
+        {{ icon("search") }}
+        <input type="search" name="q" value="{{ request.query_params.get('q', '') }}" placeholder="Search jobs by title, company or skill..." aria-label="Search jobs">
+        <input type="hidden" name="show" value="all">
+      </form>
+    </header>
+    <main class="content">
+      {% for f in flash %}<div class="flash {{ f.kind }}">{{ f.text }}</div>{% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer>
+      <p>Jobs via <a href="https://www.arbeitnow.com" rel="noopener noreferrer">Arbeitnow</a>,
+        <a href="https://remotive.com" rel="noopener noreferrer">Remotive</a>,
+        <a href="https://remoteok.com" rel="noopener noreferrer">Remote OK</a>,
+        <a href="https://himalayas.app" rel="noopener noreferrer">Himalayas</a>,
+        <a href="https://weworkremotely.com" rel="noopener noreferrer">We Work Remotely</a>,
+        <a href="https://www.workingnomads.com" rel="noopener noreferrer">Working Nomads</a>,
+        <a href="https://www.reed.co.uk" rel="noopener noreferrer">Reed</a>,
+        <a href="https://www.adzuna.com" rel="noopener noreferrer">Jobs by Adzuna</a> and companies' public Greenhouse / Lever / Ashby / SmartRecruiters / Recruitee / Personio boards.
+        UK sponsor data: UK Home Office register of licensed sponsors (Open Government Licence).</p>
+      <p>Sponsorship labels come from text in postings and public registers. They are not legal advice or a
+        guarantee: always confirm with the employer.</p>
+    </footer>
+  </div>
+</div>
+</body>
+{% else %}
+<body class="auth-page">
+<main>
+  {% for f in flash %}<div class="flash {{ f.kind }}">{{ f.text }}</div>{% endfor %}
+  {% block auth_content %}{% endblock %}
+</main>
+</body>
+{% endif %}
+</html>

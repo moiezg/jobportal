@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Profile - Job Portal{% endblock %}
+{% block content %}
+<h1>Job rules</h1>
+<p class="muted">Saving re-checks every stored job against these rules. New role keywords only affect jobs you
+fetch afterwards, because jobs with non-matching titles are not stored.</p>
+
+<form method="post" action="/profile" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <label for="title_keywords">Role keywords (the title must contain one; one per line or comma separated)</label>
+  <textarea id="title_keywords" name="title_keywords" rows="4">{{ p.title_keywords|join(', ') }}</textarea>
+
+  <label for="exclude_keywords">Exclude titles containing</label>
+  <textarea id="exclude_keywords" name="exclude_keywords" rows="3">{{ p.exclude_keywords|join(', ') }}</textarea>
+
+  <label for="home_cities">Home cities (hybrid in India counts only here)</label>
+  <input id="home_cities" name="home_cities" value="{{ p.home_cities|join(', ') }}">
+
+  <label for="destination_countries">Destination countries that need stated sponsorship or relocation (ISO codes; EU = "Europe"-only postings)</label>
+  <textarea id="destination_countries" name="destination_countries" rows="3">{{ p.destination_countries|join(', ') }}</textarea>
+
+  <label for="adzuna_countries">Adzuna markets to search {% if not has_adzuna %}(needs ADZUNA_APP_ID and ADZUNA_APP_KEY on the server){% endif %}</label>
+  <input id="adzuna_countries" name="adzuna_countries" value="{{ p.adzuna_countries|join(', ') }}">
+
+  <label for="ats_boards">Company boards, one per line: <code>greenhouse:slug</code>, <code>lever:slug</code>, <code>ashby:slug</code>,
+    <code>smartrecruiters:Slug</code>, <code>recruitee:slug</code>, <code>personio:slug</code></label>
+  <textarea id="ats_boards" name="ats_boards" rows="5" placeholder="greenhouse:gitlab&#10;lever:spotify&#10;ashby:ramp">{{ p.ats_boards|join('\n') }}</textarea>
+
+  <button class="btn" type="submit">Save and re-check jobs</button>
+</form>
+
+<section class="card">
+  <h2>Recommended company boards</h2>
+  <p class="muted">Career pages of companies that were hiring in Bangalore or in the UK, EU, Australia or New Zealand when
+    this list was checked. Startups usually post here rather than on job boards.</p>
+  {% for group, boards in recommended.items() %}
+    <h3>{{ group }} ({{ boards|length }})</h3>
+    <p class="badges">{% for b in boards %}<span class="badge {% if b in p.ats_boards %}good{% endif %}">{{ b.split(':')[1] }}</span>{% endfor %}</p>
+  {% endfor %}
+  <form method="post" action="/profile/boards/recommended">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn" type="submit">Add all recommended boards</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>UK licensed sponsors</h2>
+  <p>{% if uk_loaded %}{{ '{:,}'.format(uk_count) }} Skilled Worker sponsors loaded{% if uk_updated %} on {{ uk_updated|dt }}{% endif %}.
+     {% else %}Not loaded yet.{% endif %}
+     Downloads the Home Office register from GOV.UK (about 10 MB) and flags UK employers that hold a sponsor licence.
+     A licence means the company <em>can</em> sponsor; it does not mean it will sponsor this role.</p>
+  <form method="post" action="/uk-register/refresh">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn" type="submit">{% if uk_loaded %}Update{% else %}Load{% endif %} the UK register</button>
+  </form>
+</section>
+{% endblock %}

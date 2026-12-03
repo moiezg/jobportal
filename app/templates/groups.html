@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Bulk apply - Job Portal{% endblock %}
+{% macro job_row(j, s) -%}
+  <tr>
+    <td class="pick"><input type="checkbox" name="job_ids" value="{{ j.id }}" checked data-pick aria-label="Select {{ j.title }} at {{ j.company }}"></td>
+    <td><a class="pos" href="/jobs/{{ j.id }}"><span class="av sm h{{ j.company|hue }}">{{ (j.company or '?')[:1]|upper }}</span>
+      <span><b>{{ j.title }}</b><span>{{ j.company }}</span></span></a></td>
+    <td class="hide-sm small">{{ j.location }}</td>
+    <td>{{ s.pct if s.pct is not none else '–' }}{% if s.pct is not none %}%{% endif %}</td>
+    <td>{% if s.shortlist is not none %}<span class="jflag chance {{ s.label|lower }}">{{ s.shortlist }}%</span>{% else %}–{% endif %}</td>
+    <td class="right"><a class="btn ghost sm" href="{{ j.url }}" target="_blank" rel="noopener noreferrer">Apply</a></td>
+  </tr>
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Bulk apply</h1>
+    <p class="muted">Jobs that fit your rules, grouped so that one tailored resume suits each group. Untick the jobs you don't
+      want, then act on the selected ones. You still apply on each employer's site; this saves you writing a resume per job.
+      {% if min_match %}Only jobs with {{ min_match }}%+ match are included (<a href="/jobs?min_match=0">change the threshold</a>).{% endif %}</p>
+  </div>
+</div>
+
+{% if not groups %}
+  <div class="card empty">No groups yet: you need at least two similar jobs that fit your rules and aren't applied to.
+    Fetch more jobs or loosen your <a href="/profile">job rules</a>.</div>
+{% endif %}
+
+{% for g in groups %}
+<form method="post" action="/groups/{{ g.key }}/track" class="card" data-group>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="row between">
+    <div>
+      <h2>{{ g.name }}</h2>
+      <p class="muted small">{{ g.size }} jobs &middot; average match {{ g.avg_match }}% &middot; average shortlist chance {{ g.avg_shortlist }}%
+        &middot; <strong data-count>{{ g.size }} of {{ g.size }} selected</strong></p>
+    </div>
+    {% if made.get(g.key) %}<a class="btn ghost sm" href="/groups/resume/{{ made[g.key].id }}">Open the resume made {{ made[g.key].created_at|ago }}</a>{% endif %}
+  </div>
+
+  <p class="small"><strong>One resume should lead with:</strong>
+    {% for k in g.lead_with %}<span class="tag mine">{{ k }}</span> {% else %}<span class="muted">no skill is common to most of these postings</span>{% endfor %}</p>
+  {% if g.gaps %}<p class="small"><strong>Most of them also ask for (not in your profile, never claimed):</strong>
+    {% for k in g.gaps %}<span class="tag">{{ k }}</span> {% endfor %}</p>{% endif %}
+
+  <div class="table">
+    <table>
+      <thead><tr>
+        <th class="pick"><input type="checkbox" checked data-pick-all aria-label="Select all jobs in this group"></th>
+        <th>Job</th><th class="hide-sm">Location</th><th>Match</th><th>Shortlist</th><th class="right"></th></tr></thead>
+      <tbody>
+      {% for j in g.jobs[:8] %}{{ job_row(j, g.scores[loop.index0][0]) }}{% endfor %}
+      </tbody>
+    </table>
+    {% if g.size > 8 %}
+    <details class="more-jobs">
+      <summary>Show {{ g.size - 8 }} more (selected too)</summary>
+      <table><tbody>
+      {% for j in g.jobs[8:] %}{{ job_row(j, g.scores[loop.index0 + 8][0]) }}{% endfor %}
+      </tbody></table>
+    </details>
+    {% endif %}
+  </div>
+
+  <div class="row group-actions">
+    {% if has_facts and has_key %}
+    <button class="btn" type="submit" formaction="/groups/{{ g.key }}/tailor" data-needs-pick>Write one resume (AI)</button>
+    {% endif %}
+    {% if has_profile %}
+    <button class="btn {% if has_facts and has_key %}ghost{% endif %}" type="submit" formaction="/groups/{{ g.key }}/tailor-local" data-needs-pick>Quick resume (free, no AI)</button>
+    {% endif %}
+    <button class="btn ghost" type="submit" name="status" value="saved" data-needs-pick>Save selected to tracker</button>
+    <button class="btn ghost" type="submit" name="status" value="applied" data-needs-pick>I've applied to the selected</button>
+  </div>
+  {% if not has_profile %}
+  <p class="muted small">Save <a href="/me">My profile</a> to write a resume for this group (free, or with AI).</p>
+  {% elif not (has_facts and has_key) %}
+  <p class="muted small">The free resume picks and orders your own words. For an AI-written version, add a key on
+    <a href="/ai">AI providers</a>.</p>
+  {% endif %}
+</form>
+{% endfor %}
+{% endblock %}

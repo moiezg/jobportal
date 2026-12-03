@@ -1,0 +1,22 @@
+# secrets and local config (keep .env.example)
+.env
+.env.*
+!.env.example
+# personal data: database, logs, exports
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+data-server.log
+userdata-*.json
+# python / tooling
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# owner-specific agent notes
+CLAUDE.local.md

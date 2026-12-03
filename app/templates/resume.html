@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Master resume - Job Portal{% endblock %}
+{% block content %}
+<h1>Master resume</h1>
+<p class="muted">Keep one complete, truthful resume here: every role, project and skill. Each tailored version is
+built only from this text; the tailoring step is told never to add facts, and the result is checked against it.</p>
+{% if source == "profile" %}<p class="flash">Tailoring is using <a href="/me">My profile</a>, not this text.
+  This resume is only used if the profile has no jobs.</p>{% endif %}
+
+<section class="card">
+  <form method="post" action="/resume" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="resume_text">Paste your resume text</label>
+    <textarea id="resume_text" name="resume_text" rows="22" class="mono">{{ resume }}</textarea>
+    <label for="file">...or upload a file (.docx, .pdf, .txt, .md - replaces the text above)</label>
+    <input id="file" name="file" type="file" accept=".docx,.pdf,.txt,.md">
+    <button class="btn" type="submit">Save</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Privacy and cost</h2>
+  <ul>
+    <li>Your resume is stored in this app's database on your server. When you press Tailor, the resume and the job
+        text are sent to the first AI provider below that works; if it fails (no credit, rate limit, bad key)
+        the next one is tried.</li>
+    <li>{% if providers %}Order: {% for p in providers %}{{ p.tag }}{% if p.note %} <strong>({{ p.note }})</strong>{% endif %}{% if not loop.last %} &rarr; {% endif %}{% endfor %}.
+        {% else %}No AI provider is configured yet.{% endif %} <a href="/ai">Manage AI providers</a>.</li>
+    {% if skipped %}<li class="muted">Not configured: {{ skipped|join("; ") }}.</li>{% endif %}
+    <li>Paid providers bill per use; tailoring is capped at {{ cap }} per day (<code>MAX_TAILORS_PER_DAY</code>).</li>
+  </ul>
+</section>
+{% endblock %}

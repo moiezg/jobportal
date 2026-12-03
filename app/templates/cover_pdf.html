@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ r.name }} - cover letter</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root { --navy: #1d2b3a; --teal: #2ea397; --teal-light: #44c2b3; --ink: #1f2328; --grey: #5b6470; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: Arial, "Liberation Sans", sans-serif; font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0; color: var(--ink); font-size: 10.6pt; line-height: 1.5;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  header { background: var(--navy); color: #fff; padding: 9mm 18mm 6mm; }
+  header h1 { margin: 0; font-size: 25pt; font-weight: 700; }
+  header .headline { margin: 2mm 0 1.5mm; font-size: 10.5pt; color: #d7dee6; }
+  header .contact { font-size: 9pt; color: var(--teal-light); }
+  header .contact span + span::before { content: " · "; color: #8fa0b2; }
+  main { padding: 12mm 18mm 14mm; }
+  .date { color: var(--grey); margin: 0 0 6mm; }
+  .re { color: var(--teal); font-weight: 700; font-size: 11pt; margin: 0 0 6mm; padding-bottom: 2mm;
+        border-bottom: 1.2px solid var(--teal); }
+  p { margin: 0 0 4mm; text-align: justify; }
+  .closing { margin-top: 6mm; margin-bottom: 1mm; text-align: left; }
+  .sign { font-weight: 700; text-align: left; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ r.name }}</h1>
+  {% if r.headline %}<div class="headline">{{ r.headline }}</div>{% endif %}
+  {% if r.contact %}<div class="contact">{% for c in r.contact %}<span>{{ c }}</span>{% endfor %}</div>{% endif %}
+</header>
+<main>
+  <p class="date">{{ today }}</p>
+  {% if role or company %}<p class="re">Re: {{ role }}{% if role and company %} at {% endif %}{{ company }}</p>{% endif %}
+  {% if letter.greeting %}<p>{{ letter.greeting }}</p>{% endif %}
+  {% for para in letter.paragraphs %}<p>{{ para }}</p>{% endfor %}
+  <p class="closing">{{ letter.closing or "Kind regards," }}</p>
+  <p class="sign">{{ r.name }}</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} - Job Portal{% endblock %}
+{% block content %}
+<p><a href="/jobs">&larr; All jobs</a></p>
+<h1>{{ job.title }}</h1>
+<p class="meta">{{ job.company }} &middot; {{ job.location or 'location not stated' }} &middot;
+  via {{ labels.get(job.source, job.source) }}{% if job.posted_at %} &middot; {{ job.posted_at|dt }}{% endif %}</p>
+
+<section class="card">
+  <h2>Does it fit?</h2>
+  <p class="badges">
+    {% if job.match == 1 %}<span class="badge good">Fits</span>{% elif job.match == 2 %}<span class="badge warn">Worth a look</span>{% else %}<span class="badge">Does not fit</span>{% endif %}
+    <span class="badge">{{ job.work_mode }}</span>
+    <span class="badge">{{ job.countries or 'country unknown' }}</span>
+    <span class="badge spons-{{ job.sponsorship }}">sponsorship: {{ job.sponsorship }}</span>
+    {% if job.uk_sponsor == 'licensed' %}<span class="badge good">UK licensed sponsor</span>
+    {% elif job.uk_sponsor == 'possible' %}<span class="badge warn">UK sponsor (possible match)</span>{% endif %}
+  </p>
+  <p>{{ job.match_reason }}</p>
+  {% if job.sponsorship_evidence %}<p class="evidence">Evidence in the posting: &ldquo;{{ job.sponsorship_evidence }}&rdquo;</p>{% endif %}
+  {% if job.uk_sponsor_note %}<p class="muted">{{ job.uk_sponsor_note }}</p>{% endif %}
+  <p class="muted">Sponsorship labels are a text check, not a guarantee. Confirm with the employer before you rely on it.</p>
+  <p><a class="btn" href="{{ job.url }}" target="_blank" rel="noopener noreferrer">Open the original posting</a></p>
+</section>
+
+<section class="card">
+  <h2>How you match</h2>
+  {% if fit.pct is none %}
+    <p class="muted">Add your skills on <a href="/me">My profile</a> (or a <a href="/resume">master resume</a>) to see a match score
+      and an estimated shortlist chance.</p>
+  {% else %}
+    <p><strong>Match {{ fit.pct }}%</strong> &middot;
+      <span class="jflag chance {{ fit.label|lower }}">Shortlist {{ fit.label|lower }} · {{ fit.shortlist }}%</span></p>
+    <div class="bars">
+      {% for name, v in fit.parts.items() %}
+        <span class="small">{{ name }}</span>
+        <span class="bar"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="fill" width="{{ v }}" height="8"/></svg></span>
+        <span class="small muted">{{ v }}%</span>
+      {% endfor %}
+    </div>
+    {% if fit.skills %}<p class="small">Skills in this posting:
+      {% for k in fit.skills %}<span class="tag {% if k in fit.matched %}mine{% endif %}">{{ k }}</span> {% endfor %}
+      {% if fit.extra %}<span class="muted">+{{ fit.extra }} more</span>{% endif %} (dark = you have it)</p>{% endif %}
+    {% if fit.why %}
+    <p class="small"><strong>What moves the shortlist estimate:</strong></p>
+    <ul class="small">{% for w in fit.why %}<li>{{ w }}</li>{% endfor %}</ul>
+    {% endif %}
+    <p class="muted small">Both numbers are rule-of-thumb estimates from your profile and the posting text, not a prediction
+      from real hiring data. Use them to sort, not to decide.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Tailor your resume</h2>
+  {% if not has_resume %}
+    <p>Fill in <a href="/me">My profile</a> (or paste a <a href="/resume">master resume</a>) first.</p>
+  {% else %}
+    <form method="post" action="/jobs/{{ job.id }}/tailor-local" class="row">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn flat" type="submit">Quick tailor (free, no AI)</button>
+      <span class="muted small">Picks and reorders your own bullets and skills for this job and fits it to the page
+        limit. Never rewrites a word.</span>
+    </form>
+  {% endif %}
+  {% if has_resume %}
+    <form method="post" action="/jobs/{{ job.id }}/tailor">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="instructions">Optional instructions for this job (added to your <a href="/me">standing preferences</a>; never invents facts)</label>
+      <textarea id="instructions" name="instructions" rows="2" maxlength="1500"
+        placeholder="e.g. Lead with my payments and Kafka experience"></textarea>
+      <button class="btn" type="submit">Tailor resume</button>
+      {% if not has_key %}<p class="muted small">No AI key yet: this will use the free local engine.</p>{% endif %}
+    </form>
+    {% if not has_key %}<details class="small"><summary>Add a free AI key for rephrased, better-worded resumes</summary>
+      {% include "_no_ai.html" %}</details>{% endif %}
+  {% endif %}
+  {% if versions %}
+    <h3>Earlier versions</h3>
+    <ul class="plain">
+      {% for v in versions %}<li><a href="/tailored/{{ v.id }}">{{ v.created_at|dt }}</a> ({{ v.model }})</li>{% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Cover letter</h2>
+  {% if not has_resume %}
+    <p>Fill in <a href="/me">My profile</a> (or paste a <a href="/resume">master resume</a>) first.</p>
+  {% else %}
+    <form method="post" action="/jobs/{{ job.id }}/cover-letter">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="cl_instructions">Optional instructions (never invents facts)</label>
+      <textarea id="cl_instructions" name="instructions" rows="2" maxlength="1500"
+        placeholder="e.g. Mention why their payments platform interests me; keep it under 250 words"></textarea>
+      <button class="btn" type="submit">Write cover letter</button>
+      {% if not has_key %}<p class="muted small">No AI key yet: this will use the free local engine.</p>{% endif %}
+    </form>
+  {% endif %}
+  {% if has_resume %}
+    <form method="post" action="/jobs/{{ job.id }}/cover-letter-local" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn ghost" type="submit">Quick cover letter (free, no AI)</button>
+    </form>
+    <p class="muted small">The quick letter is assembled only from your own words in My profile; nothing is rewritten or added.</p>
+  {% endif %}
+  {% if letters %}
+    <h3>Earlier letters</h3>
+    <ul class="plain">
+      {% for v in letters %}<li><a href="/cover/{{ v.id }}">{{ v.created_at|dt }}</a> ({{ v.model }})</li>{% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Tracking</h2>
+  {% if application %}
+    <p>Status: <strong>{{ application.status }}</strong>. <a href="/tracker">Open tracker</a></p>
+  {% else %}
+    <form method="post" action="/jobs/{{ job.id }}/track">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn" type="submit">Add to tracker</button>
+    </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Posting text</h2>
+  <pre class="desc">{{ job.description or 'No description available from this source. Open the original posting.' }}</pre>
+</section>
+{% endblock %}

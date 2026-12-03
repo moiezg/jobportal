@@ -1,0 +1,29 @@
+# Example Fly.io config (not tested from here: adjust app name and region).
+#   fly launch --no-deploy --copy-config
+#   fly volumes create portal_data --size 1 --region bom
+#   fly secrets set SECRET_KEY=... APP_PASSWORD=... ANTHROPIC_API_KEY=... ADZUNA_APP_ID=... ADZUNA_APP_KEY=...
+#   fly deploy
+# Run exactly ONE machine: SQLite lives on a single volume.
+app = "my-job-portal"
+primary_region = "bom"
+
+[build]
+
+[env]
+  DATA_DIR = "/data"
+  PORT = "8080"
+
+[mounts]
+  source = "portal_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

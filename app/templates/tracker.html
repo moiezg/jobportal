@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Tracker - Job Portal{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Tracker</h1>
+    <p class="muted">Every job you saved, with its status, application date and notes.</p>
+  </div>
+</div>
+{% if not apps %}
+  <div class="card empty">Nothing tracked yet. Use the bookmark on a job card, or <strong>Track</strong> on a job's page.</div>
+{% endif %}
+{% for a in apps %}
+<section class="card">
+  <div class="row between">
+    <a class="pos" href="/jobs/{{ a.jid }}"><span class="av h{{ a.company|hue }}">{{ (a.company or '?')[:1]|upper }}</span>
+      <span><b>{{ a.company }}</b><span>{{ a.title }} &middot; {{ a.location or 'location not stated' }}</span></span></a>
+    <div class="row">
+      <span class="pill {{ a.status }}">{{ a.status|capitalize }}</span>
+      <a class="btn ghost sm" href="{{ a.url }}" target="_blank" rel="noopener noreferrer">Posting</a>
+    </div>
+  </div>
+  <form method="post" action="/tracker/{{ a.id }}" class="trackrow">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <select name="status" aria-label="Status">
+      {% for s in statuses %}<option value="{{ s }}" {% if a.status == s %}selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}
+    </select>
+    <input type="date" name="applied_on" value="{{ a.applied_on or '' }}" aria-label="Applied on">
+    <input type="text" name="notes" value="{{ a.notes }}" maxlength="4000" placeholder="Notes, contacts, follow-up date" aria-label="Notes">
+    <button class="btn" type="submit">Save</button>
+  </form>
+  <form method="post" action="/tracker/{{ a.id }}/delete" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="link danger" type="submit">Remove from tracker</button>
+  </form>
+</section>
+{% endfor %}
+{% endblock %}

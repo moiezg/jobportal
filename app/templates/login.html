@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in - Job Portal{% endblock %}
+{% block auth_content %}
+<section class="card narrow">
+  <div class="logo"><span class="logo-mark">JP</span>Job Portal</div>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button class="btn" type="submit">Sign in</button>
+  </form>
+</section>
+{% endblock %}

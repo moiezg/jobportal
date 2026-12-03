@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ r.name }}</title>
+<style>
+  /* Parser-safe text: Arial embeds full metrics (Helvetica Neue on macOS did not, so parsers split words onto
+     separate lines), ligatures off so "financial" stays searchable, no letter-spacing. */
+  @page { size: A4; margin: 0; }
+  :root { --navy: #1d2b3a; --teal: #2ea397; --teal-light: #44c2b3; --ink: #1f2328; --grey: #5b6470;
+          --side-text: #c9d2dc; --side-rule: #3a4a5c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: Arial, "Liberation Sans", sans-serif; font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0; color: var(--ink); font-size: 9.3pt; line-height: 1.38;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* the dark sidebar background repeats on every printed page */
+  /* the dark sidebar background repeats on every printed page */
+  .side-bg { position: fixed; top: 0; right: 0; width: 33%; height: 100%; background: var(--navy); z-index: -1; }
+  header { background: var(--navy); color: #fff; padding: 9mm 10mm 6mm; }
+  header h1 { margin: 0; font-size: 25pt; font-weight: 700; }
+  header .headline { margin: 2mm 0 1.5mm; font-size: 10.5pt; color: #d7dee6; }
+  header .contact { font-size: 9pt; color: var(--teal-light); }
+  header .contact span + span::before { content: " · "; color: #8fa0b2; }
+  .cols { display: grid; grid-template-columns: 67% 33%; }
+  /* padding is repeated at the top and bottom of every page a column continues onto */
+  main, aside { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  main { padding: 6mm 7mm 9mm 10mm; }
+  aside { padding: 6mm 7mm 9mm 7mm; color: var(--side-text); }
+  h2 { font-size: 11pt; text-transform: uppercase; margin: 4.5mm 0 2.2mm; padding-bottom: 1.2mm;
+       color: var(--teal); border-bottom: 1.2px solid var(--teal); break-after: avoid; }
+  main h2:first-child, aside h2:first-child { margin-top: 1mm; }
+  aside h2 { color: var(--teal-light); border-bottom-color: var(--side-rule); }
+  p { margin: 0 0 1.5mm; }
+  .summary { text-align: justify; }
+  .job { margin-bottom: 2.6mm; }
+  .job-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4mm; break-after: avoid; }
+  .job-head b { font-size: 10pt; }
+  .job-head .co { color: var(--teal); font-weight: 700; }
+  .job-head .dates { color: var(--grey); font-size: 8.8pt; white-space: nowrap; }
+  ul { margin: 1mm 0 0; padding-left: 4mm; }
+  li { margin: 0 0 0.9mm; break-inside: avoid; }
+  li::marker { color: var(--ink); }
+  aside .cat { color: #fff; font-weight: 700; font-size: 9pt; margin: 2.2mm 0 0.6mm; }
+  aside .items { font-size: 8.4pt; line-height: 1.45; }
+  aside .ach { margin-bottom: 2.2mm; break-inside: avoid; }
+  aside .ach b { color: #fff; display: block; font-size: 9pt; }
+  aside .ach b::before { content: "\2605  "; color: var(--teal-light); }
+  aside .ach span { font-size: 8.4pt; }
+  aside .edu { margin-bottom: 2.2mm; }
+  aside .edu b { color: #fff; display: block; }
+  aside .small { font-size: 8.4pt; }
+  aside .pub { font-size: 8.2pt; margin-bottom: 2mm; }
+</style>
+</head>
+<body>
+<div class="side-bg"></div>
+<header>
+  <h1>{{ r.name }}</h1>
+  {% if r.headline %}<div class="headline">{{ r.headline }}</div>{% endif %}
+  {% if r.contact %}<div class="contact">{% for c in r.contact %}<span>{{ c }}</span>{% endfor %}</div>{% endif %}
+</header>
+<div class="cols">
+  <main>
+    {% if r.summary %}<h2>Professional Summary</h2><p class="summary">{{ r.summary }}</p>{% endif %}
+    {% if r.experience %}<h2>Professional Experience</h2>
+      {% for e in r.experience %}
+      <div class="job">
+        <div class="job-head"><span><b>{{ e.title }}</b>{% if e.company %} <b class="co">| {{ e.company }}</b>{% endif %}</span>
+          {% if e.dates %}<span class="dates">{{ e.dates }}</span>{% endif %}</div>
+        {% if e.bullets %}<ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      {% endfor %}
+    {% endif %}
+    {% if r.projects %}<h2>Projects</h2>
+      {% for p in r.projects %}<div class="job"><div class="job-head"><b>{{ p.name }}</b></div>
+        <ul>{% for b in p.bullets %}<li>{{ b }}</li>{% endfor %}</ul></div>{% endfor %}
+    {% endif %}
+  </main>
+  <aside>
+    {% if r.skills %}<h2>Skills</h2>
+      {% for s in r.skills %}<div class="cat">{{ s.category }}</div><div class="items">{{ s['items']|join(' · ') }}</div>{% endfor %}
+    {% endif %}
+    {% if r.key_achievements %}<h2>Key Achievements</h2>
+      {% for a in r.key_achievements %}<div class="ach">{% if a.title %}<b>{{ a.title }}</b>{% endif %}<span>{{ a.text }}</span></div>{% endfor %}
+    {% endif %}
+    {% if r.education %}<h2>Education</h2>
+      {% for ed in r.education %}<div class="edu"><b>{{ ed.institution }}</b>
+        <span class="small">{{ ed.degree }}{% if ed.dates %} · {{ ed.dates }}{% endif %}{% if ed.details %} · {{ ed.details }}{% endif %}</span></div>{% endfor %}
+    {% endif %}
+    {% if r.certifications %}<h2>Certifications</h2>{% for c in r.certifications %}<p class="small">{{ c }}</p>{% endfor %}{% endif %}
+    {% if r.languages %}<h2>Languages</h2>{% for l in r.languages %}<p class="small">{{ l }}</p>{% endfor %}{% endif %}
+    {% if r.publications %}<h2>Publications</h2>{% for p in r.publications %}<p class="pub">{{ p }}</p>{% endfor %}{% endif %}
+  </aside>
+</div>
+</body>
+</html>
