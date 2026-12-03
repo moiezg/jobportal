@@ -32,8 +32,8 @@ PROVIDERS = {
     "qwen": ("Qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", True, "Alibaba Cloud"),
     "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1", True, _TRAINS),
     "groq": ("Groq", "https://api.groq.com/openai/v1", True, _TRAINS),
-    # Ollama's hosted models (free account with usage limits); same API as a local Ollama
-    "ollama_cloud": ("Ollama Cloud", "https://ollama.com/v1", True, ""),
+    # Ollama's hosted models (paid per token since 2026, no free usage tier); same API as a local Ollama
+    "ollama_cloud": ("Ollama Cloud", "https://ollama.com/v1", True, "paid per token"),
     "ollama": ("Ollama (local)", "http://localhost:11434/v1", False, ""),
 }
 

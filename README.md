@@ -59,7 +59,8 @@ can be comma-separated (tried in order).
 
 | Provider | Cost | Notes |
 |---|---|---|
-| Gemini, Groq, OpenRouter `:free` models, Ollama Cloud | Free tiers | Daily limits; free tiers may train on what you send |
+| Gemini, Groq, OpenRouter `:free` models | Free tiers | Daily limits; free tiers may train on what you send |
+| Ollama Cloud | Paid per token (no free usage tier) | Cheap open models, zero data retention |
 | Claude, ChatGPT, Grok, DeepSeek, Qwen | Paid (prepaid credit) | A chat subscription does not include API access |
 | Amazon Ergo (Bedrock) | Paid (~$1 / $3 per M tokens) | Bedrock API key (`BEDROCK_API_KEY` or `AWS_BEARER_TOKEN_BEDROCK`); model preset to `global.amazon.ergo-1.0` |
 | Ollama (local) | Free, private | Needs Ollama running where the app runs; set `OLLAMA_MODEL` |
