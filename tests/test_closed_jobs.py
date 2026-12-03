@@ -281,3 +281,21 @@ def test_check_button(authed, settings, monkeypatch):
     assert r.status_code == 303
     assert row(settings, ids["acme:1"])["closed_at"] is None
     assert row(settings, ids["acme:1"])["check_note"] == "unknown: timeout"
+
+
+def test_himalayas_uses_feed_expiry_never_the_cloudflare_page():
+    def never(request):
+        raise AssertionError("himalayas.app pages must not be fetched")
+
+    c = httpx.Client(transport=httpx.MockTransport(never))
+    job = {**_job("himalayas", "h1", "https://himalayas.app/companies/x/jobs/y"), "expires_at": "2099-01-01T00:00:00+00:00"}
+    assert liveness.check_job(c, job).status == "open"
+    job["expires_at"] = "2020-01-01T00:00:00+00:00"
+    assert liveness.check_job(c, job).status == "closed"
+
+
+def test_cloudflare_challenge_is_neutral_unknown():
+    c = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(403, headers={"cf-mitigated": "challenge", "server": "cloudflare"}, text="Just a moment")))
+    v = liveness.check_page(c, "https://jobs.test/posting/1", 5)
+    assert v.status == "unknown" and "blocks automatic checks" in v.reason

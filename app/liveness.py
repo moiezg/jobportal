@@ -124,8 +124,10 @@ def check_page(client: httpx.Client, url: str, timeout: float) -> Verdict:
         return _unknown(_err(exc))
     if r.status_code in (404, 410):
         return _closed(f"Posting page returns HTTP {r.status_code}")
+    if r.status_code in (401, 403, 429, 503) and (r.headers.get("cf-mitigated") or "cloudflare" in r.headers.get("server", "")):
+        return _unknown("this site blocks automatic checks")
     if r.status_code >= 400:
-        return _unknown(f"HTTP {r.status_code}")
+        return _unknown(f"site answered HTTP {r.status_code}")
     if generic_redirect(url, str(r.url)):
         return _closed(f"Posting link now goes to {urlsplit(str(r.url)).netloc}{urlsplit(str(r.url)).path}")
     if "html" in r.headers.get("content-type", "html"):
@@ -184,6 +186,14 @@ def check_job(client: httpx.Client, job, boards: BoardCache | None = None, timeo
     """Verdict for one stored job (sqlite Row or mapping with source, external_id, url)."""
     source, ext, url = job["source"], job["external_id"], job["url"]
     slug, ident = _split(ext)
+    if source == "himalayas":
+        # himalayas.app pages sit behind a Cloudflare challenge; their API (refreshed by each fetch) is the source
+        # of truth and its terms say to drop jobs once expiryDate passes.
+        keys = job.keys() if hasattr(job, "keys") else ()
+        exp = job["expires_at"] if "expires_at" in keys else None
+        if exp and exp < datetime.now(timezone.utc).isoformat():
+            return _closed(f"Himalayas: expired on {exp[:10]}")
+        return _open(f"Listed in the Himalayas feed{f', expires {exp[:10]}' if exp else ''}")
     try:
         if source == "smartrecruiters" and ident:
             r = client.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{ident}", timeout=timeout)
@@ -279,7 +289,7 @@ def check_many(client: httpx.Client, jobs: list, *, per_host: int = 2, delay: fl
 
 def stale_open_jobs(conn: sqlite3.Connection, max_age_hours: float = MAX_AGE_HOURS,
                     source: str | None = None, limit: int | None = None) -> list[sqlite3.Row]:
-    sql = f"SELECT id, source, external_id, url, checked_at FROM jobs WHERE {db.OPEN}"
+    sql = f"SELECT id, source, external_id, url, checked_at, expires_at FROM jobs WHERE {db.OPEN}"
     params: list = []
     if source:
         sql += " AND source = ?"
@@ -297,7 +307,7 @@ def sweep(settings: Settings, *, limit: int | None = None, max_age_hours: float 
     with db.session(settings) as conn:
         if ids is not None:
             marks = ",".join("?" for _ in ids) or "NULL"
-            jobs = conn.execute(f"SELECT id, source, external_id, url, checked_at FROM jobs "
+            jobs = conn.execute(f"SELECT id, source, external_id, url, checked_at, expires_at FROM jobs "
                                 f"WHERE id IN ({marks}) AND {db.OPEN}", ids).fetchall()
             jobs = jobs[:limit] if limit else jobs
         else:

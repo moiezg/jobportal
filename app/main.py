@@ -396,7 +396,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not job:
             raise HTTPException(404, "Job not found")
         if job["closed_at"]:
-            flash(request, "This job is already marked closed.", "error")
+            flash(request, "This job is already marked closed.", "info")
         else:
             verdict = liveness.check_now(settings, conn, job, timeout=8.0)
             if verdict.status == "closed":
@@ -404,7 +404,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             elif verdict.status == "open":
                 flash(request, f"Still open as far as we can tell ({verdict.reason}).", "ok")
             else:
-                flash(request, f"Couldn't check right now ({verdict.reason}); it stays listed.", "error")
+                flash(request, f"Couldn't confirm either way ({verdict.reason}), so it stays listed.", "info")
         return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
     @app.post("/jobs/{job_id}/track", dependencies=guarded)
