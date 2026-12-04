@@ -28,6 +28,9 @@ def settings(tmp_path, monkeypatch):
     for name in LLM_PROVIDERS[1:]:
         for suffix in ("API_KEY", "MODEL", "BASE_URL"):
             monkeypatch.delenv(f"{name.upper()}_{suffix}", raising=False)
+    # nor real job-board keys: start.sh sources .env before pytest runs
+    for name in ("ADZUNA_APP_ID", "ADZUNA_APP_KEY", "REED_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
 
     return get_settings()
 
