@@ -6,6 +6,9 @@ Adzuna asks that results are credited ("Jobs by Adzuna"); the UI footer does tha
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
 import httpx
 
 from ..config import Settings
@@ -17,6 +20,30 @@ from .base import SourceSkipped, norm_date, polite_sleep
 BASE = "https://api.adzuna.com/v1/api/jobs"
 RESULTS_PER_PAGE = 50
 MAX_PAGES = 2
+
+# Adzuna's "created" is the market's local wall-clock time, but the API appends a "Z"
+# (e.g. an Indian ad posted at 10:30 IST comes back as 10:30Z, 5.5 hours in the future).
+MARKET_TZ = {
+    "gb": "Europe/London", "us": "America/New_York", "at": "Europe/Vienna",
+    "au": "Australia/Sydney", "be": "Europe/Brussels", "br": "America/Sao_Paulo",
+    "ca": "America/Toronto", "ch": "Europe/Zurich", "de": "Europe/Berlin",
+    "es": "Europe/Madrid", "fr": "Europe/Paris", "in": "Asia/Kolkata",
+    "it": "Europe/Rome", "mx": "America/Mexico_City", "nl": "Europe/Amsterdam",
+    "nz": "Pacific/Auckland", "pl": "Europe/Warsaw", "sg": "Asia/Singapore",
+    "za": "Africa/Johannesburg",
+}
+
+
+def _posted_at(value, market: str) -> str | None:
+    """Adzuna sends local time with a bogus "Z"; store the real UTC instant instead."""
+    value = norm_date(value)
+    if not value or not str(value).upper().endswith("Z") or market not in MARKET_TZ:
+        return value
+    try:
+        local = datetime.fromisoformat(str(value)[:-1]).replace(tzinfo=ZoneInfo(MARKET_TZ[market]))
+    except ValueError:
+        return value
+    return local.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def parse_item(item: dict, market: str) -> Job | None:
@@ -43,7 +70,7 @@ def parse_item(item: dict, market: str) -> Job | None:
         work_mode=mode,
         remote_scope="restricted" if mode == "remote" else "n/a",
         description=description,
-        posted_at=norm_date(item.get("created")),
+        posted_at=_posted_at(item.get("created"), market),
     )
 
 

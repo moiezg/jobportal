@@ -33,7 +33,13 @@ def test_adzuna_parse_and_skip(settings):
             "description": "Great role. Hybrid.", "created": "2026-11-20T10:00:00Z"}
     job = adzuna.parse_item(item, "gb")
     assert job.title == "Senior Backend Engineer" and job.countries == "GB" and job.work_mode == "hybrid"
-    assert job.external_id == "gb:42"
+    assert job.external_id == "gb:42" and job.posted_at == "2026-11-20T10:00:00Z"
+    # Adzuna stamps are the market's local time labelled "Z": 10:00 IST is 04:30 UTC
+    india = adzuna.parse_item(dict(item, id="43"), "in")
+    assert india.posted_at == "2026-11-20T04:30:00Z"
+    # an explicit offset is already unambiguous and must be left alone
+    offset = adzuna.parse_item(dict(item, id="44", created="2026-11-20T10:00:00+05:30"), "in")
+    assert offset.posted_at == "2026-11-20T10:00:00+05:30"
     with pytest.raises(SourceSkipped):
         adzuna.fetch(httpx.Client(), Profile(), settings.__class__(**{**settings.__dict__, "adzuna_app_id": ""}))
 
